@@ -5,7 +5,8 @@
 # Data: all earlier rounds plus the round-1 rollouts with takeovers (aggregated, DAgger style); the hash
 # split (seed 7) keeps every earlier root in its earlier split, so round-1 validation roots stay held out.
 # Changes from the round-1 config: actor_init_policy, learning rate 3e-5 -> 1e-5 (final 3e-6 -> 1e-6),
-# warmup 640 -> 500, 15000 -> 10000 updates, output/cache dirs. Everything else is identical.
+# warmup 640 -> 500, 15000 -> 30000 updates (user 11-28; ~125 draws per train chunk with ~15k round-2
+# train chunks, about the same as round 1 at 15000), output/cache dirs. Everything else is identical.
 schema_version: 1
 method: bc
 output_dir: outputs/round2_bc_warmstart_a100x4
@@ -31,7 +32,7 @@ training:
   global_batch_size: 64
   per_device_batch_size: 16
   gradient_accumulation_steps: 1
-  optimizer_updates: 10000
+  optimizer_updates: 30000
   learning_rate: 1.0e-05
   final_learning_rate: 1.0e-06
   warmup_updates: 500
