@@ -1,0 +1,59 @@
+# Multi-round BC, round 2 (RSS exp 2), Scene24 L1, 4x A100-40GB (per-device 16, global batch 64).
+# Round 2 fine-tunes the round-1 policy that collected the round-1 rollouts (round-1 BC u2500, NSCC run),
+# instead of training from the base again: model.actor_init_policy loads its actor weights (verified full BC
+# package; base identity/normalization unchanged; fresh optimizer and counters).
+# Data: all earlier rounds plus the round-1 rollouts with takeovers (aggregated, DAgger style); the hash
+# split (seed 7) keeps every earlier root in its earlier split, so round-1 validation roots stay held out.
+# Changes from the round-1 config: actor_init_policy, learning rate 3e-5 -> 1e-5 (final 3e-6 -> 1e-6),
+# warmup 640 -> 500, 15000 -> 10000 updates, output/cache dirs. Everything else is identical.
+schema_version: 1
+method: bc
+output_dir: outputs/round2_bc_warmstart_a100x4
+cache_dir: cache/round2_bc_warmstart_a100x4
+model:
+  checkpoint: models/pi05_liberox_torch
+  backbone: full
+  vision_gradient_checkpointing: true
+  dtype: bfloat16
+  num_inference_steps: 10
+  actor_init_policy: policies/pi05-bc-sc24-l1-round1-bc102-nscc-a100x4-u2500-20261128
+data:
+  action_horizon: 8
+  action_dim: 7
+  proprio_dim: 8
+  include_post_success: false
+  image_flip_vertical: true
+  image_flip_horizontal: false
+  validation_fraction: 0.2
+  split_strategy: haizhou_hash_threshold
+  seed: 7
+training:
+  global_batch_size: 64
+  per_device_batch_size: 16
+  gradient_accumulation_steps: 1
+  optimizer_updates: 10000
+  learning_rate: 1.0e-05
+  final_learning_rate: 1.0e-06
+  warmup_updates: 500
+  weight_decay: 1.0e-10
+  grad_clip: 1.0
+  seed: 7
+  checkpoint_interval: 2500
+  checkpoint_format: sharded
+  log_interval: 1
+  validation_interval: 500
+  zero_optimizer: true
+  adamw_foreach: false
+  sampling: replacement
+  deterministic: false
+  bc_validation: true
+  validation_batch_size: 8
+  validation_seed: 17007
+distributed:
+  device: cuda
+  backend: nccl
+  timeout_seconds: 3600
+  workers_per_rank: 2
+  prefetch_factor: 2
+  pin_memory: true
+  gradient_as_bucket_view: true
