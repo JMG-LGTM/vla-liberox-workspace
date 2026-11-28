@@ -62,7 +62,8 @@ def dry_run(config, data_root, world):
     from .preflight import environment_report
     environment = environment_report(config, world)
     data = inspect_dataset(data_root, config, verify=True)
-    # IQL only (None for BC): official-demonstration auxiliary, BC-initialized actor, pretrained critic.
+    # IQL only (None for BC): official-demonstration auxiliary, pretrained critic.
+    # BC or IQL: actor warm start from a trained full BC policy package (model.actor_init_policy).
     from .iql.actor_bc import inspect_actor_bc
     actor_bc_auxiliary = inspect_actor_bc(config["actor_bc"]["dataset_root"], config, data)
     if not data["train_count"]:
@@ -416,7 +417,7 @@ def _train(config, data_root, device, resume, stopping):
         if config["method"] != "critic":
             from .pi05_assets import checkpoint_identity
             identity = checkpoint_identity(config["model"]["checkpoint"])
-        # IQL only (None for BC): BC-initialized actor, pretrained critic, official-demonstration cache.
+        # IQL only (None for BC): pretrained critic, official-demonstration cache. BC or IQL: actor warm start.
         from .iql.actor_init import inspect_actor_init_policy
         actor_initialization = inspect_actor_init_policy(config["model"]["actor_init_policy"],
             identity=identity, model_config=config["model"])
@@ -468,7 +469,7 @@ def _train(config, data_root, device, resume, stopping):
     if algorithm.trains_actor:
         from .policy import load_policy
         actor = load_policy(config["model"], device, verified_identity=prepared["model_identity"])
-        # IQL only: warm start the actor from a trained BC policy package.
+        # BC or IQL: warm start the actor from a trained BC policy package (not on resume).
         if not resume and prepared["actor_initialization"] is not None:
             from .iql.actor_init import initialize_actor_from_policy
             all_rank_call(lambda: initialize_actor_from_policy(actor, prepared["actor_initialization"]))
@@ -489,8 +490,9 @@ def _train(config, data_root, device, resume, stopping):
                 "cache_fingerprint": dataset.metadata["fingerprint"], "world_size": world_size(),
                 "model_identity_sha256": stable_hash(prepared["model_identity"]),
                 "critic_initialization_sha256": stable_hash(prepared["critic_initialization"]),
-                # The next IQL-only fields are None / 0 for BC.
+                # None unless model.actor_init_policy is set (BC or IQL).
                 "actor_initialization_sha256": stable_hash(prepared["actor_initialization"]),
+                # The next IQL-only fields are None / 0 for BC.
                 "actor_bc_auxiliary_sha256": stable_hash(prepared["actor_bc_auxiliary"]),
                 "actor_bc_dataset_sha256": (prepared["actor_bc_auxiliary"]["dataset_sha256"]
                                             if prepared["actor_bc_auxiliary"] is not None else None),

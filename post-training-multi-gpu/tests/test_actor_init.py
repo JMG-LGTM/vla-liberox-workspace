@@ -1,4 +1,4 @@
-"""CPU-only BC-to-IQL transfer and exact-resume coverage with real runner steps."""
+"""CPU-only BC-to-IQL and BC-to-BC (multi-round BC) warm start and exact-resume coverage with real runner steps."""
 from __future__ import annotations
 
 import copy
@@ -39,7 +39,7 @@ def iql_config(tmp_path, model_root, package, *, updates=2):
     return config
 
 
-@pytest.mark.parametrize("method,scope,path", [("bc", "full", "package"),
+@pytest.mark.parametrize("method,scope,path", [("bc", "frozen", "package"),
     ("critic", "full", "package"), ("iql", "frozen", "package"),
     ("iql", "full", ""), ("iql", "full", True)])
 def test_initialization_config_rejects_unsupported_method_scope_and_path(method, scope, path):
@@ -169,6 +169,73 @@ def test_iql_warmstart_fresh_counters_new_dataset_and_resume_does_not_reinitiali
         assert 0 < record["actor_weight_effective_sample_size"] <= 2.000001
         assert record["global_batch_size"] == 2 and record["gradient_accumulation_steps"] == 2
     assert calls == [1]
+
+
+def test_full_bc_accepts_actor_init_policy():
+    config = copy.deepcopy(DEFAULTS)
+    config["method"] = "bc"
+    config["model"].update(backbone="full", actor_init_policy="package")
+    validate_config(config)
+
+
+def test_bc_warmstart_from_previous_round_and_resume_does_not_reinitialize(
+        runner_dataset, base, tmp_path, monkeypatch):
+    """Multi-round BC: round k+1 starts from the round-k BC package, with fresh optimizer and counters."""
+    model_root = install_fake_policy(monkeypatch, base)
+    package, source = source_policy(tmp_path, base)
+    config = configuration(tmp_path, method="bc", updates=2)
+    config["model"].update(checkpoint=str(model_root), backbone="full", actor_init_policy=str(package))
+    original_step = training.optimization_step
+
+    def stop_first_step(*args, **kwargs):
+        actor, optimizers = args[2], args[4]
+        assert kwargs["actor_update"] == 0
+        for name, value in source.trainable_state_dict().items():
+            torch.testing.assert_close(actor.trainable_state_dict()[name], value, atol=0, rtol=0)
+        assert all(not state["state"] for optimizer in optimizers.values()
+                   for state in optimizer.state_dict()["states"])
+        result = original_step(*args, **kwargs)
+        (Path(config["output_dir"]) / "stop.request").write_text("pause after one new BC update\n")
+        return result
+
+    monkeypatch.setattr(training, "optimization_step", stop_first_step)
+    paused = training.train(config, runner_dataset)
+    assert paused["status"] == "STOPPED" and paused["optimizer_updates"] == 1
+    checkpoint = load_snapshot(paused["checkpoint"])
+    initialization = checkpoint["metadata"]["actor_initialization"]
+    assert initialization["policy_id"] and initialization["source_dataset_sha256"] == "d" * 64
+    assert checkpoint["metadata"]["dataset_sha256"] != "d" * 64
+    assert checkpoint["contract"]["actor_initialization_sha256"] == stable_hash(initialization)
+    assert any(not torch.equal(value, source.trainable_state_dict()[name])
+               for name, value in checkpoint["actor"].items())
+
+    def forbidden_initialization(*_args, **_kwargs):
+        raise AssertionError("Resume reapplied the previous-round BC actor")
+
+    monkeypatch.setattr("post_training.iql.actor_init.initialize_actor_from_policy", forbidden_initialization)
+
+    def inspect_resumed_step(*args, **kwargs):
+        assert kwargs["actor_update"] == 1
+        for name, value in checkpoint["actor"].items():
+            torch.testing.assert_close(args[2].trainable_state_dict()[name], value, atol=0, rtol=0)
+        return original_step(*args, **kwargs)
+
+    monkeypatch.setattr(training, "optimization_step", inspect_resumed_step)
+    completed = training.train(config, runner_dataset, resume=paused["checkpoint"])
+    assert completed["status"] == "COMPLETED" and completed["optimizer_updates"] == 2
+    provenance = json.loads((Path(config["output_dir"]) / "provenance.json").read_text())
+    assert provenance["actor_initialization"] == initialization
+
+
+def test_bc_without_actor_init_policy_is_unchanged(runner_dataset, base, tmp_path, monkeypatch):
+    model_root = install_fake_policy(monkeypatch, base)
+    config = configuration(tmp_path, method="bc", updates=1)
+    config["model"].update(checkpoint=str(model_root), backbone="full")
+    assert config["model"]["actor_init_policy"] is None
+    summary = training.train(config, runner_dataset)
+    checkpoint = load_snapshot(summary["checkpoint"])
+    assert checkpoint["metadata"]["actor_initialization"] is None
+    assert checkpoint["contract"]["actor_initialization_sha256"] == stable_hash(None)
 
 
 def test_resume_rejects_changed_source_even_when_its_manifest_hash_is_updated(

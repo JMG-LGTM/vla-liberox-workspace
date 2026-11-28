@@ -90,8 +90,9 @@ def validate_config(c):
     if actor_init is not None:
         if not isinstance(actor_init, str) or not actor_init.strip():
             raise ValueError("model.actor_init_policy must be a nonempty policy package path or null")
-        if c["method"] != "iql" or c["model"]["backbone"] != "full":
-            raise ValueError("model.actor_init_policy requires full IQL training")
+        # BC: multi-round BC, round k+1 fine-tunes the round-k policy that collected its rollouts.
+        if c["method"] not in {"bc", "iql"} or c["model"]["backbone"] != "full":
+            raise ValueError("model.actor_init_policy requires full BC or IQL training")
     if c["model"]["vision_gradient_checkpointing"] and c["model"]["backbone"] != "full":
         raise ValueError("model.vision_gradient_checkpointing requires full backbone training")
     if c["model"]["dtype"] not in {"float32", "bfloat16"}:
