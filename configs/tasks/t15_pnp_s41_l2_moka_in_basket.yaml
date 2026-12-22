@@ -1,0 +1,15 @@
+schema_version: 1
+family_id: t15_pnp_s41_l2_moka_in_basket
+label: place the moka pot in the basket
+variants:
+  level2:
+    task_id: LEVEL2::EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket
+    level: LEVEL2
+    task_name: EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket
+    goal_prompt: place the moka pot in the basket
+    bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL2/EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket.bddl
+    init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL2/EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket.init
+    optional: true
+    instructions:
+    - id: full
+      text: place the moka pot in the basket

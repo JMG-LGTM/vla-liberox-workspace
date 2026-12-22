@@ -1,0 +1,15 @@
+schema_version: 1
+family_id: t15_switch_s44_l1_open_microwave
+label: open the microwave
+variants:
+  level1:
+    task_id: LEVEL1::EXTENSION_KITCHEN_SCENE44_open_the_microwave
+    level: LEVEL1
+    task_name: EXTENSION_KITCHEN_SCENE44_open_the_microwave
+    goal_prompt: open the microwave
+    bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL1/EXTENSION_KITCHEN_SCENE44_open_the_microwave.bddl
+    init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL1/EXTENSION_KITCHEN_SCENE44_open_the_microwave.init
+    optional: true
+    instructions:
+    - id: full
+      text: open the microwave
