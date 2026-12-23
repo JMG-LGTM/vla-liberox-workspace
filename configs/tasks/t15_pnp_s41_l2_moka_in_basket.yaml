@@ -10,6 +10,3 @@ variants:
     bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL2/EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket.bddl
     init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL2/EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket.init
     optional: true
-    instructions:
-    - id: full
-      text: place the moka pot in the basket

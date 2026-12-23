@@ -10,6 +10,3 @@ variants:
     bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL1/EXTENSION_KITCHEN_SCENE45_close_the_top_drawer_of_the_white_cabinet_and_place_the_bowl_in_the_middle_drawer.bddl
     init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL1/EXTENSION_KITCHEN_SCENE45_close_the_top_drawer_of_the_white_cabinet_and_place_the_bowl_in_the_middle_drawer.init
     optional: true
-    instructions:
-    - id: full
-      text: close the top drawer of the white cabinet and place the bowl in the middle drawer

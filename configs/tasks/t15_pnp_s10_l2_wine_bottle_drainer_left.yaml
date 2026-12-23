@@ -1,0 +1,12 @@
+schema_version: 1
+family_id: t15_pnp_s10_l2_wine_bottle_drainer_left
+label: place the wine bottle to the left of the bowl drainer
+variants:
+  level2:
+    task_id: LEVEL2::EXTENSION_KITCHEN_SCENE10_place_the_wine_bottle_to_the_left_of_the_bowl_drainer
+    level: LEVEL2
+    task_name: EXTENSION_KITCHEN_SCENE10_place_the_wine_bottle_to_the_left_of_the_bowl_drainer
+    goal_prompt: place the wine bottle to the left of the bowl drainer
+    bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL2/EXTENSION_KITCHEN_SCENE10_place_the_wine_bottle_to_the_left_of_the_bowl_drainer.bddl
+    init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL2/EXTENSION_KITCHEN_SCENE10_place_the_wine_bottle_to_the_left_of_the_bowl_drainer.init
+    optional: true

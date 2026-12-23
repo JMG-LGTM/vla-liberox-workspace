@@ -10,6 +10,3 @@ variants:
     bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL1/EXTENSION_KITCHEN_SCENE11_place_the_green_bowl_on_the_flat_stove_and_turn_on_the_flat_stove.bddl
     init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL1/EXTENSION_KITCHEN_SCENE11_place_the_green_bowl_on_the_flat_stove_and_turn_on_the_flat_stove.init
     optional: true
-    instructions:
-    - id: full
-      text: place the green bowl on the flat stove and turn on the flat stove

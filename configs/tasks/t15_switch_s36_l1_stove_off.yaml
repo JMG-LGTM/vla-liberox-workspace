@@ -10,6 +10,3 @@ variants:
     bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL1/EXTENSION_KITCHEN_SCENE36_turn_off_the_flat_stove.bddl
     init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL1/EXTENSION_KITCHEN_SCENE36_turn_off_the_flat_stove.init
     optional: true
-    instructions:
-    - id: full
-      text: turn off the flat stove

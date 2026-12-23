@@ -10,6 +10,3 @@ variants:
     bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL3/EXTENSION_KITCHEN_SCENE30_LEVEL3__T170_place_the_frypan_on_top_of_the_wooden_shelf.bddl
     init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL3/EXTENSION_KITCHEN_SCENE30_LEVEL3__T170_place_the_frypan_on_top_of_the_wooden_shelf.init
     optional: true
-    instructions:
-    - id: full
-      text: place the frypan on top of the wooden shelf
