@@ -14,6 +14,7 @@ families:
   largest_medium_bowls_in_drainer: largest_medium_bowls_in_drainer.yaml
   t15_switch_s44_l1_open_microwave: t15_switch_s44_l1_open_microwave.yaml
   t15_switch_s36_l1_stove_off: t15_switch_s36_l1_stove_off.yaml
+  t15_switch_s36_l1_open_middle_drawer: t15_switch_s36_l1_open_middle_drawer.yaml
   t15_switch_s45_l1_close_two_drawers: t15_switch_s45_l1_close_two_drawers.yaml
   t15_switch_s1_l3_open_middle_drawer: t15_switch_s1_l3_open_middle_drawer.yaml
   t15_comb_s45_l1_close_top_bowl_middle_drawer: t15_comb_s45_l1_close_top_bowl_middle_drawer.yaml

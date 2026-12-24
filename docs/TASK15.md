@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|---|---|---|
 | 1 | Switch | L1 | SCENE44 | open the microwave | 21/30 | 750 | 1 | 2 |
 | 2 | Switch | L1 | SCENE36 | turn off the flat stove | 21/30 | 600 | 1 | 0 |
-| 3 | Switch | L1 | SCENE1 | open the top drawer of the wooden cabinet | 24/30 | 900 | 0 | 0 |
+| 3 | Switch | L1 | SCENE36 | open the middle drawer of the wooden cabinet | 21/30 | 550 | 0 | 0 |
 | 4 | Switch | L1 | SCENE45 | close the top and middle drawer of the white cabinet | 19/30 | 1050 | 5 | 2 |
 | 5 | Switch | L3 | SCENE1 | open the middle drawer of the wooden cabinet | 16/30 | 900 | 8 | 2 |
 | 6 | Combined | L1 | SCENE45 | close the top drawer of the white cabinet and place the bowl in the middle drawer | 24/30 | 950 | 1 | 0 |
@@ -33,7 +33,7 @@
 
 1. `LEVEL1::EXTENSION_KITCHEN_SCENE44_open_the_microwave`
 2. `LEVEL1::EXTENSION_KITCHEN_SCENE36_turn_off_the_flat_stove`
-3. `LEVEL1::EXTENSION_KITCHEN_SCENE1_open_the_top_drawer_of_the_wooden_cabinet`
+3. `LEVEL1::EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet`
 4. `LEVEL1::EXTENSION_KITCHEN_SCENE45_close_the_top_and_middle_drawer_of_the_white_cabinet`
 5. `LEVEL3::EXTENSION_KITCHEN_SCENE1_LEVEL3__T8_open_the_middle_drawer_of_the_wooden_cabinet`
 6. `LEVEL1::EXTENSION_KITCHEN_SCENE45_close_the_top_drawer_of_the_white_cabinet_and_place_the_bowl_in_the_middle_drawer`
