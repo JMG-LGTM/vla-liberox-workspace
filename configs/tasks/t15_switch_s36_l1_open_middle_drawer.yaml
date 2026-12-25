@@ -1,0 +1,12 @@
+schema_version: 1
+family_id: t15_switch_s36_l1_open_middle_drawer
+label: open the middle drawer of the wooden cabinet
+variants:
+  level1:
+    task_id: LEVEL1::EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet
+    level: LEVEL1
+    task_name: EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet
+    goal_prompt: open the middle drawer of the wooden cabinet
+    bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL1/EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet.bddl
+    init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL1/EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet.init
+    optional: true

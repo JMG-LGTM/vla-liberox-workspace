@@ -1,6 +1,7 @@
 """Purpose grouping is metadata; filtering preserves exact scene identities."""
 import asyncio
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -68,6 +69,10 @@ def test_default_catalog_covers_all_registered_families_and_levels_without_loadi
         "largest_medium_bowls_in_drainer": {"LEVEL1"},
         "book_and_mug_into_right_caddy": {"LEVEL1"},
     }
+    # The 15-task collection families (docs/TASK15.md) register one level each, named in the family id.
+    for family_id in families:
+        if family_id.startswith("t15_"):
+            collection_levels[family_id] = {"LEVEL" + re.search(r"_l(\d)_", family_id)[1]}
     assert collection_levels.keys() <= set(families)
     for family_id, family in families.items():
         variants = [entry for entry in entries if entry["family_id"] == family_id]
