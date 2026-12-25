@@ -29,6 +29,13 @@
 
 第 15 个的成功判定偶尔会误判：13 局成功里有 1 局，瓶子只是被碰到沥水架旁边，没有放进去。统计时要看瓶子最后的高度：放好约 0.929 m，误判那局是 0.899 m。
 
+第 15 个的初始位置不是官方原版：LIBERO-X 官方文件里，0 号和 9 号的酒瓶一开始就是倒的。这里换成了酒瓶立着的版本，文件是 `configs/tasks/init/LEVEL2/EXTENSION_KITCHEN_SCENE10_place_the_wine_bottle_to_the_left_of_the_bowl_drainer.init`。
+
+- 只改了 0 号和 9 号的酒瓶（姿态和位置），碗、盘子和 1–8 号都没变。
+- 新位置在任务规定的范围内随机抽取，在 seed 0–9 和 100–109 下检查过：酒瓶不倒、不滑，也没有一开始就满足目标。
+- 所有方法都要用这份文件，成绩不能和用官方初始位置跑出的结果直接比。按任务名直接读官方文件的脚本（`scripts/eval_pickplace_direct.py`、`vla_rynn_iql/evaluation.py`）不会用到它，不要用它们测第 15 个。
+- 上表第 15 个的 13/30 是用官方初始位置筛选的结果。
+
 任务 ID：
 
 1. `LEVEL1::EXTENSION_KITCHEN_SCENE44_open_the_microwave`
