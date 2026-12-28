@@ -1,0 +1,25 @@
+# Collection defaults for the 15 task IDs in docs/TASK15.md.
+policy_id: pi05-liberox-base
+open_loop_steps: 8
+stop_after_success: true
+seed_range: [100, 109]
+init_state_range: [0, 9]
+max_steps:
+  # Switch (1–5)
+  LEVEL1::EXTENSION_KITCHEN_SCENE44_open_the_microwave: 750
+  LEVEL1::EXTENSION_KITCHEN_SCENE36_turn_off_the_flat_stove: 600
+  LEVEL1::EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet: 550
+  LEVEL1::EXTENSION_KITCHEN_SCENE45_close_the_top_and_middle_drawer_of_the_white_cabinet: 1050
+  LEVEL3::EXTENSION_KITCHEN_SCENE1_LEVEL3__T8_open_the_middle_drawer_of_the_wooden_cabinet: 900
+  # Combined (6–10)
+  LEVEL1::EXTENSION_KITCHEN_SCENE45_close_the_top_drawer_of_the_white_cabinet_and_place_the_bowl_in_the_middle_drawer: 950
+  LEVEL1::EXTENSION_KITCHEN_SCENE5_place_the_green_bowl_in_the_bottom_drawer_of_the_white_cabinet_and_close_the_drawer: 1050
+  LEVEL1::EXTENSION_KITCHEN_SCENE40_place_the_moka_pot_on_the_stove_and_turn_off_the_stove: 1000
+  LEVEL3::EXTENSION_KITCHEN_SCENE45_LEVEL3__T256_place_the_bowl_in_the_top_drawer_and_close_the_top_drawer: 700
+  LEVEL1::EXTENSION_KITCHEN_SCENE11_place_the_green_bowl_on_the_flat_stove_and_turn_on_the_flat_stove: 1050
+  # Pick-and-place (11–15)
+  LEVEL1::EXTENSION_KITCHEN_SCENE24_green_bowl_onto_plate_that_is_table_center_and_black_bowl_onto_plate_that_is_next_blue_bowl: 950
+  LEVEL1::EXTENSION_KITCHEN_SCENE31_largest_bowl_left_side_drainer_and_medium_bowl_right_side: 1200
+  LEVEL2::EXTENSION_KITCHEN_SCENE41_place_the_moka_pot_in_the_basket: 650
+  LEVEL3::EXTENSION_KITCHEN_SCENE30_LEVEL3__T170_place_the_frypan_on_top_of_the_wooden_shelf: 650
+  LEVEL2::EXTENSION_KITCHEN_SCENE10_place_the_wine_bottle_to_the_left_of_the_bowl_drainer: 700

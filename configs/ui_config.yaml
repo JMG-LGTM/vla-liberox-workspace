@@ -20,3 +20,4 @@ robometer_environment: robometer-reward
 tensorboard_host: 127.0.0.1
 tensorboard_port: 6006
 task_registry: tasks/registry.yaml
+task15_collection: task15_collection.yaml

@@ -76,6 +76,7 @@ class UIConfig:
     additional_tasks: tuple[AdditionalTaskConfig, ...] = ()
     task_families: tuple[TaskFamilyConfig, ...] = ()
     task_registry: Path | None = None
+    task15_collection: dict[str, Any] | None = None
 
     @property
     def project_root(self) -> Path:
@@ -123,6 +124,37 @@ def _strict_string(raw: dict[str, Any], key: str) -> str:
     return value
 
 
+def _load_task15_collection(path: Path) -> dict[str, Any]:
+    raw = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
+    expected = {
+        "policy_id", "open_loop_steps", "stop_after_success",
+        "seed_range", "init_state_range", "max_steps",
+    }
+    if not isinstance(raw, dict) or set(raw) != expected:
+        raise ValueError(f"{path} requires exactly these keys: {sorted(expected)}")
+    _strict_string(raw, "policy_id")
+    if _strict_int(raw, "open_loop_steps") < 1:
+        raise ValueError("task15_collection.open_loop_steps must be positive")
+    if type(raw["stop_after_success"]) is not bool:
+        raise TypeError("task15_collection.stop_after_success must be a boolean")
+    for key in ("seed_range", "init_state_range"):
+        bounds = raw[key]
+        if (
+            not isinstance(bounds, list) or len(bounds) != 2
+            or any(type(v) is not int for v in bounds)
+            or not 0 <= bounds[0] <= bounds[1] <= 2147483647
+        ):
+            raise ValueError(f"task15_collection.{key} must be an ordered pair of nonnegative integers")
+    limits = raw["max_steps"]
+    if not isinstance(limits, dict) or not limits or any(
+        not isinstance(task_id, str) or not task_id.strip()
+        or type(limit) is not int or not 1 <= limit <= 10000
+        for task_id, limit in limits.items()
+    ):
+        raise ValueError("task15_collection.max_steps must map task IDs to integers in [1, 10000]")
+    return raw
+
+
 def load_ui_config(path: Path = DEFAULT_UI_CONFIG) -> UIConfig:
     path = path.expanduser().resolve()
     if not path.is_file():
@@ -131,7 +163,7 @@ def load_ui_config(path: Path = DEFAULT_UI_CONFIG) -> UIConfig:
     if not isinstance(raw, dict):
         raise TypeError("UI configuration root must be a mapping")
     expected = {field.name for field in fields(UIConfig)}
-    missing = sorted(expected - set(raw) - {"task_families", "additional_tasks", "task_registry"})
+    missing = sorted(expected - set(raw) - {"task_families", "additional_tasks", "task_registry", "task15_collection"})
     unknown = sorted(set(raw) - expected)
     if missing:
         raise ValueError(f"Missing UI configuration keys: {missing}")
@@ -224,6 +256,9 @@ def load_ui_config(path: Path = DEFAULT_UI_CONFIG) -> UIConfig:
         additional_tasks=tuple(parsed_tasks),
         task_families=tuple(parsed_families),
         task_registry=_resolve(_strict_string(raw, "task_registry"), base) if "task_registry" in raw else None,
+        task15_collection=_load_task15_collection(
+            _resolve(_strict_string(raw, "task15_collection"), base)
+        ) if "task15_collection" in raw else None,
     )
     if config.host != "127.0.0.1":
         raise ValueError("The first UI version is local-only; host must be 127.0.0.1")

@@ -71,6 +71,9 @@ h2 { font-size: 16px; letter-spacing: -.01em; }
 .new-run .locked-field input:disabled { color: #6e6e73; background: #f1f1f3; border-color: #e2e2e6; opacity: 1; }
 .branch-step-field, .locked-field-note { grid-column: 1 / -1; }
 .locked-field-note { line-height: 1.5; }
+.collection-preset { grid-column: 1 / -1; }
+.collection-preset p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.collection-preset [role="alert"] { color: var(--danger); }
 .policy-camera-fieldset { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .policy-camera-fieldset legend { padding: 0 4px; color: var(--muted); font-size: 14px; }
 .new-run .policy-camera-option { display: flex; align-items: center; gap: 7px; color: var(--text); }

@@ -26,6 +26,9 @@ function fixed(values: number[] | null, digits = 4): string {
   return values ? values.map((value) => value.toFixed(digits)).join(", ") : "—";
 }
 
+type TaskSettings = Pick<Draft, "task_id" | "policy_id" | "max_steps" | "open_loop_steps"
+  | "seed" | "init_state_index" | "stop_after_success">;
+
 function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | null }) {
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -42,6 +45,14 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
   const [stopAfterSuccess, setStopAfterSuccess] = useState(false);
   const [taskId, setTaskId] = useState("");
   const [policyId, setPolicyId] = useState("base");
+  const [beforeTask15, setBeforeTask15] = useState<TaskSettings | null>(null);
+  const preset = bootstrap?.task15_collection;
+  const presetTasks = useMemo(() => {
+    if (!bootstrap?.task15_collection) return [];
+    const tasks = new Map(bootstrap.task_catalog.map((task) => [task.task_id, task]));
+    return Object.keys(bootstrap.task15_collection.max_steps)
+      .map((id) => tasks.get(id)).filter((task): task is TaskInfo => Boolean(task));
+  }, [bootstrap]);
   const [sessionTaskFilter, setSessionTaskFilter] = useState<TaskScope>(ALL_TASK_SCOPE);
   const [sessionPolicyFilter, setSessionPolicyFilter] = useState<PolicyScope>(ALL_POLICY_SCOPE);
   const [translationGain, setTranslationGain] = useState(0.5);
@@ -161,25 +172,17 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
 
   useEffect(() => {
     if (!draft || draft.preview_status === "READY" || draft.preview_status === "ERROR") return;
+    let cancelled = false;
     const timer = window.setInterval(() => {
       api<Draft | null>("/api/draft")
         .then((value) => {
-          setDraft(value);
-          if (value) {
-            setTaskId(value.task_id);
-            setPolicyId(value.policy_id);
-            setMaxSteps(value.max_steps);
-            setOpenLoop(value.open_loop_steps);
-            setSeed(value.seed);
-            setInitStateIndex(value.init_state_index);
-            setDisabledPolicyCameras(value.disabled_policy_cameras);
-            setStopAfterSuccess(value.stop_after_success ?? false);
-          }
+          // A preview may finish after a task switch or while a number is being edited.
+          if (!cancelled && (!value || value.preview_revision >= draft.preview_revision)) setDraft(value);
         })
-        .catch((reason) => setError(String(reason)));
+        .catch((reason) => { if (!cancelled) setError(String(reason)); });
     }, 250);
-    return () => window.clearInterval(timer);
-  }, [draft?.id, draft?.preview_status]);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [draft?.id, draft?.preview_revision, draft?.preview_status]);
 
   useEffect(() => {
     if (selected?.control_mode !== "manual") return;
@@ -303,22 +306,19 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
     }));
   }, [manualSessionActive, translationGain, rotationGain]);
 
+  const taskSettings: TaskSettings = {
+    task_id: taskId, policy_id: policyId, max_steps: maxSteps, open_loop_steps: openLoop,
+    seed, init_state_index: initStateIndex, stop_after_success: stopAfterSuccess,
+  };
+  const draftSettings = { ...taskSettings, disabled_policy_cameras: disabledPolicyCameras };
+
   const createDraft = async () => {
     setBusy(true);
     setError("");
     try {
       const value = await api<Draft>("/api/draft", {
         method: "POST",
-        body: JSON.stringify({
-          task_id: taskId,
-          policy_id: policyId,
-          max_steps: maxSteps,
-          open_loop_steps: openLoop,
-          seed,
-          init_state_index: initStateIndex,
-          disabled_policy_cameras: disabledPolicyCameras,
-          stop_after_success: stopAfterSuccess,
-        }),
+        body: JSON.stringify(draftSettings),
       });
       setDraft(value);
     } catch (reason) {
@@ -326,7 +326,7 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
     } finally { setBusy(false); }
   };
 
-  const updateDraft = async (patch: Partial<Pick<Draft, "task_id" | "policy_id" | "max_steps" | "open_loop_steps" | "seed" | "init_state_index" | "disabled_policy_cameras" | "stop_after_success">>) => {
+  const updateDraft = async (patch: Partial<typeof draftSettings>) => {
     if (!draft) return;
     setError("");
     try {
@@ -334,21 +334,55 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
         method: "PATCH",
         body: JSON.stringify(patch),
       });
-      setDraft(value);
+      setDraft((current) => current?.id === value.id && current.preview_revision <= value.preview_revision ? value : current);
+      return value;
+    } catch (reason) { setError(String(reason)); }
+  };
+
+  const changeTask = async (id: string, usePreset = Boolean(beforeTask15)) => {
+    let patch: Partial<TaskSettings> = { task_id: id, init_state_index: 0 };
+    if (usePreset && preset) {
+      const available = presetTasks.filter((task) => task.available !== false);
+      const task = available.find((item) => item.task_id === id) ?? available[0];
+      if (!task) { setError("没有可用的 Task15 任务"); return; }
+      if (!bootstrap?.policy_catalog.some((item) => item.policy_id === preset.policy_id)) {
+        setError("找不到 Task15 采集策略 " + preset.policy_id);
+        return;
+      }
+      const [firstSeed, lastSeed] = preset.seed_range;
+      // Send the policy and execution length together so the model default cannot replace the preset.
+      patch = {
+        task_id: task.task_id, policy_id: preset.policy_id, max_steps: preset.max_steps[task.task_id],
+        open_loop_steps: preset.open_loop_steps, stop_after_success: preset.stop_after_success,
+        seed: seed >= firstSeed && seed <= lastSeed ? seed : firstSeed,
+        init_state_index: preset.init_state_range[0],
+      };
+    } else if (beforeTask15) {
+      patch = beforeTask15;
+    }
+    setBusy(true);
+    try {
+      const value = await updateDraft(patch);
+      if (!value) return;
+      setBeforeTask15(usePreset ? beforeTask15 ?? taskSettings : null);
       setTaskId(value.task_id);
       setPolicyId(value.policy_id);
       setMaxSteps(value.max_steps);
       setOpenLoop(value.open_loop_steps);
       setSeed(value.seed);
       setInitStateIndex(value.init_state_index);
-      setDisabledPolicyCameras(value.disabled_policy_cameras);
       setStopAfterSuccess(value.stop_after_success ?? false);
-    } catch (reason) { setError(String(reason)); }
+    } finally { setBusy(false); }
   };
 
   const changePolicy = (value: string) => {
     if (value === policyId) return;
     setPolicyId(value);
+    if (beforeTask15 && preset?.policy_id === value) {
+      setOpenLoop(preset.open_loop_steps);
+      void updateDraft({ policy_id: value, open_loop_steps: preset.open_loop_steps });
+      return;
+    }
     const inference = bootstrap?.policy_catalog.find((item) => item.policy_id === value)?.inference;
     if (inference) setOpenLoop(inference.open_loop_steps);
     void updateDraft({ policy_id: value });
@@ -371,16 +405,7 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
     try {
       const synchronized = await api<Draft>("/api/draft", {
         method: "PATCH",
-        body: JSON.stringify({
-          task_id: taskId,
-          policy_id: policyId,
-          max_steps: maxSteps,
-          open_loop_steps: openLoop,
-          seed,
-          init_state_index: initStateIndex,
-          disabled_policy_cameras: disabledPolicyCameras,
-          stop_after_success: stopAfterSuccess,
-        }),
+        body: JSON.stringify(draftSettings),
       });
       setDraft(synchronized);
       if (synchronized.preview_status === "ERROR") return;
@@ -627,9 +652,28 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
         <aside className="panel session-panel">
           <div className="panel-title"><h2>会话</h2><span>{visibleSessions.length}/{sessions.length}</span></div>
           <div className="session-panel-body">
-            <RunConfigForm draft={draft} branchDraft={policyBranchDraft} tasks={bootstrap.task_catalog} policies={bootstrap.policy_catalog} active={Boolean(active)} busy={busy} taskId={taskId} policyId={policyId} maxSteps={maxSteps} openLoop={openLoop} seed={seed} initStateIndex={initStateIndex} disabledPolicyCameras={disabledPolicyCameras} stopAfterSuccess={stopAfterSuccess}
+            <RunConfigForm
+              draft={draft} branchDraft={policyBranchDraft}
+              tasks={beforeTask15 ? presetTasks : bootstrap.task_catalog} policies={bootstrap.policy_catalog}
+              task15={preset && { preset, enabled: Boolean(beforeTask15), onChange: (enabled) => void changeTask(taskId, enabled) }}
+              active={Boolean(active)} busy={busy} taskId={taskId} policyId={policyId}
+              maxSteps={maxSteps} openLoop={openLoop} seed={seed} initStateIndex={initStateIndex}
+              disabledPolicyCameras={disabledPolicyCameras} stopAfterSuccess={stopAfterSuccess}
               onStopAfterSuccess={(value) => { setStopAfterSuccess(value); void updateDraft({ stop_after_success: value }); }}
-              onCreate={createDraft} onStart={startDraft} onCancel={cancelDraft} onStop={stop} onBranchSteps={(value) => setPolicyBranchDraft((current) => current ? { ...current, target_steps: value } : current)} onTask={(value) => { setTaskId(value); setInitStateIndex(0); void updateDraft({ task_id: value, init_state_index: 0 }); }} onPolicy={changePolicy} onMaxSteps={(value, commit) => { setMaxSteps(value); if (commit) void updateDraft({ max_steps: value }); }} onOpenLoop={(value, commit) => { setOpenLoop(value); if (commit) void updateDraft({ open_loop_steps: value }); }} onSeed={(value, commit) => { setSeed(value); if (commit) void updateDraft({ seed: value }); }} onInitStateIndex={(value, commit) => { setInitStateIndex(value); if (commit) void updateDraft({ init_state_index: value }); }} onPolicyCamera={(camera, enabled) => { const next = enabled ? disabledPolicyCameras.filter((value) => value !== camera) : [...disabledPolicyCameras, camera]; setDisabledPolicyCameras(next); void updateDraft({ disabled_policy_cameras: next }); }} onBranchOpenLoop={(value) => setPolicyBranchDraft((current) => current ? { ...current, open_loop_steps: value } : current)} onStartBranch={() => void branch()} onCancelBranch={() => setPolicyBranchDraft(null)} />
+              onCreate={createDraft} onStart={startDraft} onCancel={cancelDraft} onStop={stop}
+              onTask={changeTask} onPolicy={changePolicy}
+              onMaxSteps={(value, commit) => { setMaxSteps(value); if (commit) void updateDraft({ max_steps: value }); }}
+              onOpenLoop={(value, commit) => { setOpenLoop(value); if (commit) void updateDraft({ open_loop_steps: value }); }}
+              onSeed={(value, commit) => { setSeed(value); if (commit) void updateDraft({ seed: value }); }}
+              onInitStateIndex={(value, commit) => { setInitStateIndex(value); if (commit) void updateDraft({ init_state_index: value }); }}
+              onPolicyCamera={(camera, enabled) => {
+                const next = enabled ? disabledPolicyCameras.filter((value) => value !== camera) : [...disabledPolicyCameras, camera];
+                setDisabledPolicyCameras(next);
+                void updateDraft({ disabled_policy_cameras: next });
+              }}
+              onBranchSteps={(value) => setPolicyBranchDraft((current) => current ? { ...current, target_steps: value } : current)}
+              onBranchOpenLoop={(value) => setPolicyBranchDraft((current) => current ? { ...current, open_loop_steps: value } : current)}
+              onStartBranch={() => void branch()} onCancelBranch={() => setPolicyBranchDraft(null)} />
             <div className="session-filter">
               <p className="task-filter-heading">数据检索</p>
               <PolicyFilter options={policyOptions(bootstrap.policy_catalog, recordedPolicyOptions(sessions))}
@@ -693,7 +737,7 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
               ) : timelineReady && selected ? (
                 <div className="viewer-empty">该历史轨迹没有可播放的主视角视频</div>
               ) : <div className="viewer-empty">选择会话或开始一次仿真</div>}
-              {draft && <div className="viewer-overlay"><span>{draft.preview_status}</span><span>{draft.task.level}</span><span>初始状态 0</span></div>}
+              {draft && <div className="viewer-overlay"><span>{draft.preview_status}</span><span>{draft.task.level}</span><span>初始状态 {draft.init_state_index}</span></div>}
               {draft && draft.preview_status !== "READY" && <div className="preparation-overlay"><span>{draft.preview_status === "PREPARING" ? "加载场景" : draft.preview_status === "RENDERING" ? "准备预览" : "预览失败：" + draft.error}</span></div>}
               {!draft && selected && <div className="viewer-overlay"><span>{selected.status}</span><span>{selected.current_step}/{selected.max_steps}</span><span>{selected.simulated_duration_seconds.toFixed(2)} s</span></div>}
               {!draft && selected && ACTIVE.has(selected.status) && selected.preparation_message && <div className="preparation-overlay">

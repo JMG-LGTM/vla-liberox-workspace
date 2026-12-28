@@ -1,4 +1,4 @@
-import type { Draft, PolicyBranchDraft, PolicyCameraId, PolicyInfo, TaskInfo } from "../run-control/types";
+import type { Draft, PolicyBranchDraft, PolicyCameraId, PolicyInfo, Task15Collection, TaskInfo } from "../run-control/types";
 import { canStartDraft } from "../simulation-view/controls";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -8,6 +8,7 @@ import { PolicySelector } from "./PolicySelector";
 type Props = {
   draft: Draft | null; branchDraft: PolicyBranchDraft | null;
   tasks: TaskInfo[]; policies: PolicyInfo[]; active: boolean; busy: boolean;
+  task15?: { preset: Task15Collection; enabled: boolean; onChange: (enabled: boolean) => void };
   taskId: string; policyId: string; maxSteps: number; openLoop: number;
   seed: number; initStateIndex: number; disabledPolicyCameras: PolicyCameraId[];
   stopAfterSuccess?: boolean; onStopAfterSuccess?: (value: boolean) => void;
@@ -24,6 +25,10 @@ type Props = {
 };
 
 export function RunConfigForm(props: Props) {
+  const { task15 } = props;
+  const preset = task15?.enabled ? task15.preset : undefined;
+  const outsideRange = preset && (props.seed < preset.seed_range[0] || props.seed > preset.seed_range[1]
+    || props.initStateIndex < preset.init_state_range[0] || props.initStateIndex > preset.init_state_range[1]);
   const policy = props.policies.find((item) => item.policy_id === (props.branchDraft?.policy_id ?? props.policyId));
   const maxOpenLoop = policy?.inference?.max_open_loop_steps;
   const manual = props.branchDraft?.control_mode === "manual";
@@ -69,6 +74,17 @@ export function RunConfigForm(props: Props) {
         <Button disabled={props.active || props.busy} onClick={props.onCancelBranch}>取消配置</Button>
       </div>
     </> : !props.draft ? <Button className="primary create-draft" disabled={props.active || props.busy} onClick={props.onCreate}>创建仿真</Button> : <>
+      {task15 && <div className="collection-preset">
+        <label className="policy-camera-option">
+          <input type="checkbox" checked={task15.enabled} disabled={props.active || props.busy}
+            onChange={(event) => task15.onChange(event.target.checked)} />
+          <span>Task15 采集预设</span>
+        </label>
+        {preset && <p role={outsideRange ? "alert" : undefined}>
+          {outsideRange && "当前值超出采集范围。"}
+          采集种子 {preset.seed_range.join("–")}，初始状态 {preset.init_state_range.join("–")}。切换任务时自动载入预设，启动前可修改。
+        </p>}
+      </div>}
       <TaskSelector tasks={props.tasks} value={props.taskId} disabled={props.active || props.busy} onChange={props.onTask} labelPrefix="仿真" />
       <label>策略模型<PolicySelector policies={props.policies} value={props.policyId} disabled={props.active || props.busy} onChange={props.onPolicy} /></label>
       <label>总控制步数<Input type="number" min={1} max={10000} value={props.maxSteps} disabled={props.active || props.busy} onChange={(event) => props.onMaxSteps(Number(event.target.value), false)} onBlur={() => props.onMaxSteps(props.maxSteps, true)} /></label>

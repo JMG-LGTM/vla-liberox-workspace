@@ -407,7 +407,9 @@ class SimulationManager:
                 )
 
     def bootstrap(self) -> dict[str, Any]:
+        preset = self.ui_config.task15_collection
         return {
+            **({"task15_collection": preset} if preset is not None else {}),
             "config": {
                 "max_steps": self.eval_config.max_steps,
                 "open_loop_steps": self.eval_config.open_loop_steps,
