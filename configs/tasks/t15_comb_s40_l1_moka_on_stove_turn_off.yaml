@@ -1,0 +1,12 @@
+schema_version: 1
+family_id: t15_comb_s40_l1_moka_on_stove_turn_off
+label: place the moka pot on the stove and turn off the stove
+variants:
+  level1:
+    task_id: LEVEL1::EXTENSION_KITCHEN_SCENE40_place_the_moka_pot_on_the_stove_and_turn_off_the_stove
+    level: LEVEL1
+    task_name: EXTENSION_KITCHEN_SCENE40_place_the_moka_pot_on_the_stove_and_turn_off_the_stove
+    goal_prompt: place the moka pot on the stove and turn off the stove
+    bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL1/EXTENSION_KITCHEN_SCENE40_place_the_moka_pot_on_the_stove_and_turn_off_the_stove.bddl
+    init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL1/EXTENSION_KITCHEN_SCENE40_place_the_moka_pot_on_the_stove_and_turn_off_the_stove.init
+    optional: true

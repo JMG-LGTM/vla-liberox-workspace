@@ -1,0 +1,12 @@
+schema_version: 1
+family_id: t15_comb_s45_l3_bowl_top_drawer_close
+label: place the bowl in the top drawer and close the top drawer
+variants:
+  level3:
+    task_id: LEVEL3::EXTENSION_KITCHEN_SCENE45_LEVEL3__T256_place_the_bowl_in_the_top_drawer_and_close_the_top_drawer
+    level: LEVEL3
+    task_name: EXTENSION_KITCHEN_SCENE45_LEVEL3__T256_place_the_bowl_in_the_top_drawer_and_close_the_top_drawer
+    goal_prompt: place the bowl in the top drawer and close the top drawer
+    bddl: ../../third_party/LIBERO-X/libero/libero_x/bddl/LEVEL3/EXTENSION_KITCHEN_SCENE45_LEVEL3__T256_place_the_bowl_in_the_top_drawer_and_close_the_top_drawer.bddl
+    init: ../../third_party/LIBERO-X/libero/libero_x/init/LEVEL3/EXTENSION_KITCHEN_SCENE45_LEVEL3__T256_place_the_bowl_in_the_top_drawer_and_close_the_top_drawer.init
+    optional: true
