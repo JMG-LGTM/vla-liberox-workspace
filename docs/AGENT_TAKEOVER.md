@@ -47,6 +47,7 @@ def run(robot):
 
 - 位置单位是米，角度单位是弧度，都在世界坐标系下；四元数顺序是 xyzw；图像第 0 行在最上面。
 - `robot.act(平移, 旋转)` 执行一步；`move_to`、`hold`、`open_gripper`、`close_gripper`、`retreat` 都由它组成。
+- `move_to` 到位返回 `True`；连续 12 步没有更接近（碰到东西或够不到）就提前返回 `False`，不会把步数耗光。
 - `run` 正常返回表示子目标做完；抛出 `PolicyStuck` 或调用 `finish("stuck")` 表示卡住；其他异常算崩溃。
 - 策略说做完不等于任务成功，成功只由平台判断。
 

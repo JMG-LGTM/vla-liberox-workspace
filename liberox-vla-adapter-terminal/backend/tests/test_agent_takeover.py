@@ -122,7 +122,8 @@ def take_over(session, policy, *, env=None, recorder=None, target=100, stop=None
         session.end(result.stopped_reason)
     finally:
         session.close()
-    return result, recorder, wait()
+        client = wait()
+    return result, recorder, client
 
 
 # -- wire ----------------------------------------------------------------------
@@ -259,6 +260,24 @@ def test_looking_does_not_advance_the_run_and_images_are_sent_only_on_request(se
     assert "error" not in client
     assert seen == [{}, (64, 64, 3), {}, {"agentview"}]
     assert result.stopped_reason == "agent_stuck" and recorder.action_count == 2
+
+
+def test_move_to_reaches_its_target_and_gives_up_when_blocked(session):
+    class Wall(FakeEnv):
+        def step(self, action):
+            result = super().step(action)
+            self.position[0] = min(self.position[0], .1)
+            return self.obs(), *result[1:]
+    seen = []
+
+    def policy(robot):
+        seen.append((robot.move_to([.08, .05, 0], gain=1), robot.observation.step))
+        seen.append((robot.move_to([.3, .05, 0], gain=1, max_steps=80), robot.observation.step))
+        robot.finish("stuck")
+    _, _, client = take_over(session(), policy, env=Wall())
+    assert "error" not in client
+    assert seen[0][0] is True and seen[0][1] < 10
+    assert seen[1][0] is False and seen[1][1] - seen[0][1] < 25
 
 
 @pytest.mark.parametrize("message,detail", [

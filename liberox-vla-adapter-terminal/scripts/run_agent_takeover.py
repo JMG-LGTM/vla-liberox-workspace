@@ -56,6 +56,13 @@ def run_takeover(*, source: Path, resume_step: int, output: Path, settings: Any,
     simulator = LiberoXSimulator(direct.load_runtime())
     recorder = TrajectoryRecorder.from_prefix(arrays, resume_step, control_hz)
     env = session = process = None
+    connected = False
+
+    def should_stop() -> bool:
+        if process is not None and not connected and process.poll() is not None:
+            raise RuntimeError("The policy exited before connecting; see its output above")
+        return False
+
     result, error, stopped_reason = None, None, "error"
     with tempfile.TemporaryDirectory(prefix="agent-takeover-") as private:
         try:
@@ -69,7 +76,7 @@ def run_takeover(*, source: Path, resume_step: int, output: Path, settings: Any,
             session = open_takeover(
                 env=env, recorder=recorder, takeover=takeover, run_id=output.name, task=str(metadata["task"]),
                 socket_path=socket_path or Path(private) / "run" / "agent.sock",
-                max_steps=horizon, should_stop=lambda: False)
+                max_steps=horizon, should_stop=should_stop)
             print(f"waiting for the policy on {session.socket_path}", flush=True)
             if policy is not None:
                 process = subprocess.Popen(
@@ -77,6 +84,7 @@ def run_takeover(*, source: Path, resume_step: int, output: Path, settings: Any,
                      str(session.socket_path)],
                     cwd=PROJECT_ROOT, env={**os.environ, "PYTHONPATH": str(PROJECT_ROOT)})
             session.connect()
+            connected = True
             result = run_control_loop(
                 env=env, recorder=recorder, initial_observation=observation, target_action_count=horizon,
                 rate_limiter=direct.RealTimeControlLimiter(control_hz, settings.realtime), action_source="agent",

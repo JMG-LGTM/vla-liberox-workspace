@@ -208,12 +208,22 @@ class Robot:
 
     def move_to(self, position: Sequence[float] | None = None, quaternion: Sequence[float] | None = None, *,
                 tolerance: float = 0.006, rotation_tolerance: float = 0.05, max_steps: int = 120,
-                speed: float = 1.0, gain: float = 2.0) -> bool:
-        """Servo to a gripper pose, re-planning every step. False if it was not reached."""
+                speed: float = 1.0, gain: float = 2.0, patience: int = 12) -> bool:
+        """Servo to a gripper pose, re-planning every step. False if it was not reached.
+
+        Gives up early after ``patience`` steps without getting closer, which is what
+        contact or an unreachable pose looks like.
+        """
+        closest, waited = np.inf, 0
         for _ in range(max_steps):
             translation, rotation = self.pose_error(position, quaternion)
             if np.linalg.norm(translation) <= tolerance and np.linalg.norm(rotation) <= rotation_tolerance:
                 return True
+            # One combined distance: 0.1 rad counts like 1 cm.
+            distance = float(np.linalg.norm(translation) + 0.1 * np.linalg.norm(rotation))
+            closest, waited = (distance, 0) if distance < closest - 0.001 else (closest, waited + 1)
+            if waited >= patience:
+                return False
             self.act(gain * translation, gain * rotation, speed=speed)
         translation, rotation = self.pose_error(position, quaternion)
         return bool(np.linalg.norm(translation) <= tolerance and np.linalg.norm(rotation) <= rotation_tolerance)
