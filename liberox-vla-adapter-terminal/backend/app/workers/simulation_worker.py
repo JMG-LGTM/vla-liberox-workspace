@@ -169,7 +169,7 @@ class PreviewService:
                     bddl, _ = task_catalog.paths(task_id)
                     # LEVEL5 prompt variants share the same LEVEL4 scene. The
                     # seed places fixtures in the model (not in the saved state),
-                    # so a new seed needs a cheap soft reset, not a rebuild.
+                    # so a new seed needs a reset, not a new environment.
                     target_context = str(bddl)
                     if env is None or env_context != target_context:
                         if env is not None:

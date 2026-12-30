@@ -146,7 +146,7 @@ class LiberoXSimulator:
 
     @staticmethod
     def reseed(env: Any, seed: int) -> None:
-        """Re-place seed-dependent fixtures with a soft reset (no model rebuild)."""
+        """Re-place seed-dependent fixtures exactly as a fresh environment would."""
         env.seed(seed)
         env.reset()
 

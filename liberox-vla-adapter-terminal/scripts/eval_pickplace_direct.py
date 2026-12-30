@@ -408,11 +408,12 @@ def make_env(
     video_height: int,
     headless: bool,
     *,
-    hard_reset: bool = False,
+    hard_reset: bool = True,
 ):
-    # robosuite's constructor already compiles the model. Every caller restores
-    # an explicit MuJoCo state afterwards, so the reset below need not rebuild
-    # it again (LIBERO's default hard reset roughly doubles construction time).
+    # Fixtures (cabinet, stove, ...) are placed by the seed and live in the model,
+    # not in the restored MuJoCo state. A soft reset places them differently for the
+    # same seed and does not replay recorded actions exactly, so recordings made
+    # with LIBERO's default hard reset could no longer be resumed or compared.
     camera_dimensions = {
         "agentview": [resolution, resolution],
         "robot0_eye_in_hand": [resolution, resolution],
@@ -434,6 +435,9 @@ def make_env(
     # of asking robosuite to create its OpenCVRenderer.
     env = runtime.OffScreenRenderEnv(**env_kwargs)
     setattr(env, CAMERA_DIMENSIONS_ATTRIBUTE, camera_dimensions)
+    if hard_reset:
+        from vla_rynn_iql.fixture_placement import pin_fixture_placement
+        pin_fixture_placement(env)
     env.seed(seed)
     env.reset()
     if not headless:
