@@ -23,6 +23,8 @@ LOG = logging.getLogger(__name__)
 MANIFEST_NAME = "dataset_manifest.json"
 MANIFEST_SCHEMA_VERSION = 5
 REPLAY_POLICY = "full_recording_v1"
+# Producers that take over a rollout; their labels stop at the first confirmed success.
+TAKEOVER_SOURCES = frozenset({"human", "agent"})
 
 
 def training_replay_policy(include_post_success: bool = True) -> str:
@@ -40,6 +42,20 @@ def replay_end_step(episode: dict[str, Any], include_post_success: bool = True) 
 class PreparedPaths:
     manifest: Path
     reward_dir: Path
+
+
+def demonstrated_actions(trajectory: dict[str, np.ndarray]) -> np.ndarray:
+    """What an actor should imitate: the executed actions, without an agent takeover's noise.
+
+    An agent recording stores the noisy executed action in ``env_action`` and the
+    intended one in ``raw_action``. Every other producer executes what it intends.
+    """
+    executed = np.asarray(trajectory["env_action"], dtype=np.float32)
+    agent = np.asarray(trajectory["action_source"]).astype(str) == "agent"
+    if not agent.any():
+        return executed
+    intended = np.clip(np.asarray(trajectory["raw_action"], dtype=np.float32), -1.0, 1.0)
+    return np.where(agent[:, None], intended, executed)
 
 
 def confirmed_terminal_step(done: np.ndarray, consecutive_steps: int) -> int | None:
@@ -589,7 +605,7 @@ def _load_run(run_json: Path, config: LoadedConfig, *,
     if not 0 <= resume < action_count:
         raise ValueError(f"Invalid resume_step={resume} for {run_json}")
     if kind == "branch" and any(
-        value not in {"human", "policy_requery"} for value in sources[resume:action_count]
+        value not in {*TAKEOVER_SOURCES, "policy_requery"} for value in sources[resume:action_count]
     ):
         raise ValueError(f"Branch suffix contains unexpected action_source values: {run_json}")
     if trailing_action_count:
@@ -699,13 +715,14 @@ def add_episode_chunks(episode: dict[str, Any], horizon: int | None = None) -> N
     def split_sources(sources):
         result = []
         for source in sources:
-            cuts_at = boundaries | ({success_end} if source["action_source"] == "human" else set())
+            takeover = source["action_source"] in TAKEOVER_SOURCES
+            cuts_at = boundaries | ({success_end} if takeover else set())
             cuts = sorted({int(source["start"]), int(source["end"])} |
                           {point for point in cuts_at if source["start"] < point < source["end"]})
             for start, end in zip(cuts, cuts[1:]):
                 producer = next((s for s in (segments or []) if s["start"] <= start < s["end"]), None)
                 result.append({**source, "start": start, "end": end,
-                    "grid_start": (max(start, success_end) if source["action_source"] == "human" and start >= success_end
+                    "grid_start": (max(start, success_end) if takeover and start >= success_end
                                    else max(producer["start"], source["start"]) if producer else source["start"]),
                     "open_loop_steps": producer.get("open_loop_steps", execution_horizon) if producer else execution_horizon})
         return result

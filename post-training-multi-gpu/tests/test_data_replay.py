@@ -237,3 +237,39 @@ def test_export_normalization_roundtrip_and_conflicts(dataset, tmp_path):
     del config["data"]["normalization"]
     new_cache, reused = build_replay_cache(dataset, tmp_path / "cache", config, norm_stats=changed)
     assert not reused and new_cache != cache
+
+
+@pytest.mark.parametrize("reason", ["agent_subgoal_done", "agent_stuck"])
+def test_agent_takeover_keeps_its_boundary_and_trains_on_intended_actions(tmp_path, reason):
+    """Recordings of the current platform: no per-segment instruction, noisy executed actions."""
+    source = tmp_path / "source"
+    make_run(source, "root", success=False)
+    directory = make_run(source, "agent", success=False)
+    run = json.loads((directory / "run.json").read_text())
+    run.update(kind="branch", control_mode="agent", resume_step=3, root_session_id="root", parent_session_id="root")
+    (directory / "run.json").write_text(json.dumps(run))
+    path = directory / "episodes/episode_000/trajectory.npz"
+    arrays = dict(np.load(path))
+    arrays["action_source"] = np.array(["policy"] * 3 + ["agent"] * 7)
+    arrays["raw_action"] = np.full((10, 7), 9, np.float32)  # Policy rows use the model's own encoding.
+    arrays["raw_action"][3:] = .5
+    arrays["raw_action"][4] = 2.
+    arrays["env_action"][3:] = .52
+    arrays["metadata_json"] = json.dumps(dict(
+        session_id="agent", stopped_reason=reason, error=None, handoff_steps=[0, 3],
+        trajectory_segments=[dict(start=0, end=3, origin_run_id="root", open_loop_steps=8),
+                             dict(start=3, end=10, origin_run_id="agent", open_loop_steps=8)]))
+    np.savez_compressed(path, **arrays)
+    package_dataset(source, tmp_path / "dataset", run_ids=["agent"], horizon=4)
+    config = {"method": "bc", "data": {"action_horizon": 4}}
+    rows = inspect_dataset(tmp_path / "dataset", config)["rows"]
+    assert [(row["start"], row["end"], row["action_source"], row["origin_run_id"]) for row in rows] == [
+        (0, 3, "policy", "root"), (3, 7, "agent", "agent"), (7, 10, "agent", "agent")]
+    assert {row["prompt"] for row in rows} == {"place bowl"}
+    for method, expected in (("bc", [[0.] * 3, [.5, 1., .5, .5], [.5] * 3]),
+                             ("critic", [[0.] * 3, [.52] * 4, [.52] * 3])):
+        directory, _ = build_replay_cache(tmp_path / "dataset", tmp_path / "cache", {**config, "method": method})
+        data = CachedReplayDataset(directory)
+        for index, values in enumerate(expected):
+            item = data[index]
+            np.testing.assert_allclose(item["raw_actions"][:len(values), 0], values)

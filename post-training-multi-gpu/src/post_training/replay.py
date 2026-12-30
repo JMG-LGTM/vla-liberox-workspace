@@ -15,7 +15,7 @@ from torch.nn import functional as F
 from torch.utils.data import Dataset
 
 from .archive_io import load_npz_arrays
-from .data import (TERMINATION_RULE, atomic_json, inspect_dataset, safe_path,
+from .data import (TERMINATION_RULE, atomic_json, demonstrated_actions, inspect_dataset, safe_path,
                    sha256_file, stable_hash, verify_dataset)
 
 
@@ -181,14 +181,14 @@ def build_replay_cache(data_root: str | Path, cache_root: str | Path, config: di
         temporary = Path(tempfile.mkdtemp(prefix=f".{fingerprint}.", dir=cache_root))
         arrays, records = {}, []
         by_id = {ep["run_id"]: ep for ep in info["episodes"]}
-        loaded_id, trajectory, observations, proprio = None, None, None, None
+        loaded_id, trajectory, observations, proprio, actions = None, None, None, None, None
         started = time.monotonic()
         try:
             for index, row in enumerate(info["rows"]):
                 ep = by_id[row["run_id"]]
                 official = ep.get("kind") == "official_bc"
                 if loaded_id != ep["run_id"]:
-                    trajectory, observations, proprio = None, None, None
+                    trajectory, observations, proprio, actions = None, None, None, None
                     numeric_path = ep["numeric_path"] if official else ep["trajectory_path"]
                     trajectory = load_npz_arrays(safe_path(data_root, numeric_path),
                         expected_sha256=manifest["files"][numeric_path]["sha256"])
@@ -197,13 +197,16 @@ def build_replay_cache(data_root: str | Path, cache_root: str | Path, config: di
                         expected_sha256=manifest["files"][ep["observations_path"]]["sha256"])
                     proprio = (trajectory["state"] if official else
                         np.concatenate([trajectory[key] for key in ("eef_position", "eef_axis_angle", "gripper_qpos")], axis=-1)).astype(np.float32)
+                    # A critic values what was executed; behaviour cloning imitates what was intended.
+                    actions = (trajectory["actions"] if official else demonstrated_actions(trajectory)
+                               if method == "bc" else trajectory["env_action"])
                     loaded_id = ep["run_id"]
                 start, end = row["start"], row["end"]
                 length = end - start
                 agent = (observations["image"][start] if official else observations["agentview_image"][start, ::-1]).copy()
                 wrist = (observations["wrist_image"][start] if official else observations["wrist_image"][start, ::-1]).copy()
                 raw_actions = np.zeros((horizon, 7), np.float32)
-                raw_actions[:length] = trajectory["actions" if official else "env_action"][start:end]
+                raw_actions[:length] = actions[start:end]
                 action_mask = np.arange(horizon) < length
                 values = dict(raw_proprio=proprio[start], raw_actions=raw_actions,
                     action_mask=action_mask, chunk_length=np.asarray(length, np.int64))

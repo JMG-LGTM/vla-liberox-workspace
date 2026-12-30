@@ -106,6 +106,10 @@ class SimulationSession:
     controller_deadman_ms: int | None = None
     controller_calibration: dict[str, Any] | None = field(default=None, repr=False)
     controller_diagnostics: dict[str, Any] | None = field(default=None, repr=False)
+    # Settings, noise and outcome of an agent takeover; None for every other run.
+    agent: dict[str, Any] | None = None
+    # Where the external policy connects while the run waits for it.
+    agent_socket: str | None = field(default=None, repr=False)
 
     @property
     def episode_dir(self) -> Path:
@@ -206,6 +210,7 @@ class SimulationSession:
             "preview_ready": self.preview_ready,
             "preparation_timing": dict(self.preparation_timing),
             "artifacts": artifacts or {},
+            **({} if self.agent is None else {"agent": dict(self.agent), "agent_socket": self.agent_socket}),
         }
 
 

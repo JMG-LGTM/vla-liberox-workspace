@@ -266,3 +266,32 @@ def test_wide_critic_layout_warns_without_changing_recorded_chunks(caplog):
     assert "all critic samples pad" in caplog.text
     assert "missing-query" in caplog.text
     assert episodes[0]["chunks"][0]["length"] == 200
+
+
+def test_agent_takeover_is_chunked_like_a_human_one_but_the_actor_learns_intended_actions(configured, tmp_path):
+    def take_over(name, source):
+        config, path, trajectory = recording(configured, tmp_path / name, steps=5, count=23)
+        with np.load(trajectory) as stored:
+            arrays = dict(stored)
+        arrays["action_source"][13:] = source
+        arrays["done"][18:] = True
+        arrays["raw_action"][13:] = .5
+        arrays["env_action"][13:] = .52 if source == "agent" else .5
+        np.savez(trajectory, **arrays)
+        run = json.loads(path.read_text())
+        run.update(kind="branch", resume_step=13, success=True)
+        path.write_text(json.dumps(run))
+        return config, prepared(config)["episodes"][0]
+
+    _, human = take_over("human", "human")
+    config, agent = take_over("agent", "agent")
+    assert intervals(agent) == intervals(human)
+    assert [chunk["action_source"] for chunk in agent["chunks"]][-1] == "agent"
+    dataset = ActionDataset(config, _stats(7), _stats(8))
+    starts = [chunk["start"] for chunk in agent["chunks"]]
+    item = dataset[starts.index(13)]
+    length = int(item["actor_action_mask"].sum())
+    np.testing.assert_allclose(item["actor_raw_actions"][:length, :6], .5)
+    np.testing.assert_allclose(item["raw_actions"][item["action_mask"]][:, :6], .52)
+    before = dataset[starts.index(5)]
+    np.testing.assert_allclose(before["actor_raw_actions"][0], before["raw_actions"][0])

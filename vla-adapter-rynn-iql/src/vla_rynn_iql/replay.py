@@ -13,7 +13,7 @@ from torch.utils.data import Dataset
 
 from .config import LoadedConfig
 from .base_models import model_observation, model_contract
-from .data import iter_unique_replay_chunks, load_manifest, replay_chunks, replay_end_step
+from .data import demonstrated_actions, iter_unique_replay_chunks, load_manifest, replay_chunks, replay_end_step
 from .frame_cache import FrameCache
 from .image_transforms import policy_view, image_orientation
 from .rewards import load_reward_index
@@ -99,15 +99,16 @@ class ActionDataset(Dataset):
             next_agent = policy_view(frames.frame("agentview_image", end), orientation, self.image_orientation)
             next_wrist = policy_view(frames.frame("wrist_image", end), orientation, self.image_orientation)
         raw_proprio = proprio_from_trajectory(trajectory)
+        labels = demonstrated_actions(trajectory)
         if self.action_stats.get("codec") == "openpi_quantile":
             from .pi05 import normalize
             proprio = normalize(raw_proprio, self.proprio_stats)
             encoded_actions = normalize(trajectory["env_action"][start:end], self.action_stats)
-            actor_encoded = normalize(trajectory["env_action"][start:actor_end], self.action_stats)
+            actor_encoded = normalize(labels[start:actor_end], self.action_stats)
         else:
             proprio = normalize_with_stats(raw_proprio, self.proprio_stats)
             encoded_actions = env_to_dataset_actions(trajectory["env_action"][start:end], self.action_stats)
-            actor_encoded = env_to_dataset_actions(trajectory["env_action"][start:actor_end], self.action_stats)
+            actor_encoded = env_to_dataset_actions(labels[start:actor_end], self.action_stats)
         actions = np.zeros((self.manifest["action_horizon"], self.manifest["action_dim"]), dtype=np.float32)
         action_mask = np.zeros(self.manifest["action_horizon"], dtype=bool)
         actions[:length] = encoded_actions
@@ -118,7 +119,7 @@ class ActionDataset(Dataset):
         actor_raw_actions = np.zeros_like(actor_actions)
         actor_mask = np.zeros(self.actor_horizon, dtype=bool)
         actor_actions[:actor_length] = actor_encoded
-        actor_raw_actions[:actor_length] = trajectory["env_action"][start:actor_end]
+        actor_raw_actions[:actor_length] = labels[start:actor_end]
         actor_mask[:actor_length] = True
         # The selected replay endpoint is terminal in either mode. Reward arrays
         # retain full-recording indices and never need a model re-evaluation.

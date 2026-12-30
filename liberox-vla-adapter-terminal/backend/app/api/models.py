@@ -84,19 +84,34 @@ class UpdateDraftRequest(StrictModel):
         return self
 
 
+class AgentBranchOptions(StrictModel):
+    """How the platform serves an external agent policy on this branch."""
+
+    noise: StrictBool = True
+    noise_seed: StrictInt | None = Field(default=None, ge=0, lt=1 << 48)
+    attempt: StrictInt = Field(default=0, ge=0)
+    privileged: StrictBool = False
+    realtime: StrictBool = False
+    connect_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
+    step_timeout_seconds: float = Field(default=60.0, ge=1, le=600)
+
+
 class CreateBranchRequest(StrictModel):
     resume_step: int = Field(ge=0)
-    control_mode: Literal["policy", "manual"]
+    control_mode: Literal["policy", "manual", "agent"]
     open_loop_steps: StrictInt = Field(ge=1)
     max_steps: StrictInt | None = Field(default=None, ge=1, le=10000)
     translation_gain: float | None = Field(default=None, ge=0.05, le=1.0)
     rotation_gain: float | None = Field(default=None, ge=0.05, le=1.0)
     controller_id: Literal["spacemouse", "factr"] | None = None
     control_frame: Literal["world", "tool"] | None = None
+    agent: AgentBranchOptions | None = None
 
     @model_validator(mode="after")
     def validate_controller(self):
-        if self.control_mode == "policy" and self.controller_id is not None:
+        if self.agent is not None and self.control_mode != "agent":
+            raise ValueError("agent options are only valid for agent branches")
+        if self.control_mode != "manual" and self.controller_id is not None:
             raise ValueError("controller_id is only valid for manual branches")
         if self.control_frame is not None and (self.control_mode != "manual" or self.controller_id == "factr"):
             raise ValueError("control_frame is only valid for SpaceMouse manual branches")
@@ -121,7 +136,7 @@ class DeleteJobRequest(StrictModel):
     delete_exported_models: StrictBool = False
 
 
-DatasetSourceType = Literal["inference", "manual", "policy_requery"]
+DatasetSourceType = Literal["inference", "manual", "policy_requery", "agent"]
 DatasetOutcome = Literal["success", "failure"]
 
 

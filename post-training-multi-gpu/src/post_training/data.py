@@ -22,12 +22,29 @@ from .archive_io import load_npz_arrays
 
 SCHEMA_VERSION = 1
 TERMINATION_RULE = "success_aware_recording_end_v1"
+# Ends of an unsuccessful recording whose last state is still a valid, continuable state.
+TRUNCATED_STOP_REASONS = frozenset({
+    "max_steps", "user_stop", "controller_stop", "agent_subgoal_done", "agent_stuck"})
 
 def replay_end_step(episode: dict[str, Any], include_post_success: bool = True) -> int:
     """Exclusive training endpoint; physical recordings and reward indices stay intact."""
     terminal = episode.get("terminal_step")
     return (int(episode["recorded_action_count"]) if include_post_success or terminal is None
             else int(terminal) + 1)
+
+def demonstrated_actions(trajectory: dict[str, np.ndarray]) -> np.ndarray:
+    """What an actor should imitate: the executed actions, without an agent takeover's noise.
+
+    An agent recording stores the noisy executed action in ``env_action`` and the
+    intended one in ``raw_action``. Every other producer executes what it intends.
+    """
+    executed = np.asarray(trajectory["env_action"], dtype=np.float32)
+    agent = np.asarray(trajectory["action_source"]).astype(str) == "agent"
+    if not agent.any():
+        return executed
+    intended = np.clip(np.asarray(trajectory["raw_action"], dtype=np.float32), -1.0, 1.0)
+    return np.where(agent[:, None], intended, executed)
+
 
 def confirmed_terminal_step(done: np.ndarray, consecutive_steps: int) -> int | None:
     """Return the action index that confirms a consecutive success streak."""
@@ -214,7 +231,9 @@ def add_episode_chunks(episode: dict[str, Any], horizon: int) -> None:
             if (not isinstance(segment, dict) or type(segment.get("start")) is not int or type(segment.get("end")) is not int
                     or segment["start"] != cursor or not cursor < segment["end"] <= int(episode["recorded_action_count"])
                     or not isinstance(segment.get("origin_run_id"), str) or not segment["origin_run_id"]
-                    or not isinstance(segment.get("policy_instruction"), str) or not segment["policy_instruction"].strip()):
+                    # Current recordings have no per-segment instruction: the task prompt always applies.
+                    or ("policy_instruction" in segment and (not isinstance(segment["policy_instruction"], str)
+                                                             or not segment["policy_instruction"].strip()))):
                 raise ValueError(f"Invalid instruction/origin segments: {episode['run_id']}")
             cursor = segment["end"]
         if cursor != int(episode["recorded_action_count"]):
@@ -236,7 +255,7 @@ def add_episode_chunks(episode: dict[str, Any], horizon: int) -> None:
     for chunk in chunks:
         if segments:
             segment = next(s for s in segments if s["start"] <= chunk["start"] < s["end"])
-            chunk.update(origin_run_id=segment["origin_run_id"], policy_instruction=segment["policy_instruction"])
+            chunk.update({key: segment[key] for key in ("origin_run_id", "policy_instruction") if key in segment})
         if chunk["end"] in handoffs and chunk["length"] < horizon:
             chunk["interrupted"] = True
     if episode["kind"] == "branch":
@@ -331,14 +350,14 @@ def describe_run(run_path: Path, *, horizon: int = 8, consecutive: int = 5,
         raise ValueError(f"Invalid recording metadata: {run_id}")
     terminal = confirmed_terminal_step(arrays["done"], consecutive)
     reason = metadata.get("stopped_reason")
-    if terminal is None and reason not in {"max_steps", "user_stop", "controller_stop"}:
+    if terminal is None and reason not in TRUNCATED_STOP_REASONS:
         raise ValueError(f"Cannot bootstrap unknown/error stop {reason!r}: {run_id}")
     kind = str(run.get("kind", "original"))
     resume = int(run.get("resume_step") or 0) if kind == "branch" else 0
     if not 0 <= resume < count:
         raise ValueError(f"Invalid resume_step: {run_id}")
     sources = [str(v) for v in arrays["action_source"]]
-    if not set(sources) <= {"policy", "human", "policy_requery"}:
+    if not set(sources) <= {"policy", "human", "policy_requery", "agent"}:
         raise ValueError(f"Unsupported action producer: {run_id}")
     prompt = run.get("task")
     if not isinstance(prompt, str) or not prompt.strip():
@@ -410,7 +429,7 @@ def validate_manifest_contract(manifest: dict) -> None:
                 raise ValueError("Invalid five-step success confirmation index")
             if ep["success"] is not (terminal is not None):
                 raise ValueError("Success flag disagrees with confirmation index")
-            if terminal is None and ep["stopped_reason"] not in {"max_steps", "user_stop", "controller_stop"}:
+            if terminal is None and ep["stopped_reason"] not in TRUNCATED_STOP_REASONS:
                 raise ValueError("Failure bootstrap requires a recognized native truncation")
             if ep["observation_orientation"] != "libero_raw":
                 raise ValueError("Dataset requires native LIBERO RGB orientation")
