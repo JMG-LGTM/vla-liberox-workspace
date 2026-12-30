@@ -849,9 +849,9 @@ def run_evaluation(
                 if hasattr(provider, "seed"):
                     provider.seed(seed)
                 episode_config = replace(eval_config, seed=seed)
-                # One environment serves every trial of the task: a soft reset
-                # plus the explicit state restore in _episode reproduces a fresh
-                # environment exactly, without recompiling the MuJoCo model.
+                # One environment serves every trial of the task: its reset (see
+                # make_env) plus the explicit state restore in _episode reproduces
+                # a fresh environment exactly.
                 reuse = shared_env is not None
                 if not reuse:
                     shared_env = simulator.create(

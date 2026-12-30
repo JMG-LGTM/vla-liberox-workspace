@@ -107,7 +107,7 @@ def test_reused_environment_after_reset_matches_a_fresh_one(monkeypatch):
         fresh_fixtures = _fixtures(fresh)
     finally:
         direct.close_env(fresh)
-    print(f"soft reset of a used environment: {reset_seconds:.3f}s")
+    print(f"reset of a used environment: {reset_seconds:.3f}s")
     np.testing.assert_allclose(again, expected, atol=1e-9, rtol=0)
     # Seed-placed fixtures live in the model, not in the restored state.
     for left, right in zip(reused_fixtures, fresh_fixtures):
@@ -127,3 +127,25 @@ def test_seed_changes_fixture_placement(monkeypatch):
     print(f"max fixture offset between seeds: {offset:.4f} m")
     # Measured 1.56 cm for this scene; 1 mm guards against seeds silently no longer mattering.
     assert offset > 1e-3
+
+
+def test_drawer_scene_reused_after_reset_matches_a_fresh_one(monkeypatch):
+    # SCENE11 above has no joint samplers; drawer scenes also need the sampler count pinned.
+    direct, runtime, _, _ = _setup(monkeypatch)
+    bddl, init = direct.resolve_task(Path(__file__).resolve().parents[2] / "third_party/LIBERO-X", "LEVEL1",
+                                     "EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet")
+    state, actions = direct.load_initial_states(runtime, init)[0], _actions(40)
+    results = []
+    for first_seed in (1, 0):  # fresh at seed 1; used at seed 0, then reset twice
+        env = direct.make_env(runtime, bddl, 64, 41, 20, first_seed, "vla_views", 128, 64, True)
+        try:
+            if first_seed != 1:
+                for seed in (0, 1):
+                    _rollout(direct, env, state, actions)
+                    env.seed(seed)
+                    env.reset()
+            results.append((_rollout(direct, env, state, actions), *_fixtures(env)))
+        finally:
+            direct.close_env(env)
+    for fresh, reused in zip(*results):
+        np.testing.assert_array_equal(reused, fresh)

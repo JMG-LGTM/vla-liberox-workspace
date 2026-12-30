@@ -76,10 +76,12 @@ def initialize_simulation(request, directory):
 
 
 def create_env(factory, task, seed, control_hz):
+    from .fixture_placement import pin_fixture_placement
     env = factory(bddl_file_name=task["bddl_path"], use_camera_obs=False,
                   camera_names=["agentview", "robot0_eye_in_hand"],
                   camera_widths=[256, 256], camera_heights=[256, 256],
-                  horizon=task["max_steps"] + 1, control_freq=control_hz, hard_reset=False)
+                  horizon=task["max_steps"] + 1, control_freq=control_hz, hard_reset=True)
+    pin_fixture_placement(env)
     try:
         env.seed(seed)
         env.reset()
