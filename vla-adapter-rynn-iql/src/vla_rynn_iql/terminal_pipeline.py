@@ -31,7 +31,7 @@ from .rewards import (
 )
 
 
-SOURCE_TYPES = frozenset({"inference", "manual", "policy_requery"})
+SOURCE_TYPES = frozenset({"inference", "manual", "policy_requery", "agent"})
 OUTCOMES = frozenset({"success", "failure"})
 ORDERS = frozenset({"random", "oldest", "newest"})
 MODES = frozenset({"quota", "random", "all"})
@@ -277,10 +277,11 @@ def discover_candidates(
                     raise ValueError("done length does not match trajectory")
                 kind = str(run.get("kind") or "")
                 source_type = (
-                    "manual" if kind == "branch" and run.get("control_mode") == "manual"
-                    else "policy_requery" if kind == "branch"
-                    else "inference"
+                    {"manual": "manual", "agent": "agent"}.get(run.get("control_mode"), "policy_requery")
+                    if kind == "branch" else "inference"
                 )
+                if source_type == "agent" and not ((run.get("agent") or {}).get("noise") or {}).get("enabled"):
+                    raise ValueError("agent takeover without action noise is for debugging only")
                 root_id = str(
                     run.get("root_session_id") or run.get("parent_session_id") or run_id
                 )

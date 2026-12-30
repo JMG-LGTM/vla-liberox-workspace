@@ -246,3 +246,19 @@ def test_legacy_prepare_cache_requires_complete_recorded_tail(
 
     assert prepare_cache_valid(prepared.manifest.parent, fingerprint) is complete_tail
     assert prepared.manifest.read_bytes() == original
+
+
+def test_agent_takeovers_are_their_own_source_and_need_noise(configured, tmp_path: Path):
+    path = next(Path(configured.section("paths")["dataset_sources"][0]).rglob("branch/run.json"))
+    raw = merged_training_config(load_terminal_config(_terminal_config(tmp_path, configured.path)))
+    roots = dataset_roots(raw, tmp_path / "imports")
+    run = json.loads(path.read_text())
+    run.update(control_mode="agent", agent={"noise": {"enabled": True}})
+    path.write_text(json.dumps(run))
+    candidates, rejected = discover_candidates(roots, raw["data"]["project_id"])
+    assert not rejected and {item.source_type for item in candidates} == {"inference", "agent"}
+    run["agent"]["noise"]["enabled"] = False
+    path.write_text(json.dumps(run))
+    candidates, rejected = discover_candidates(roots, raw["data"]["project_id"])
+    assert {item.source_type for item in candidates} == {"inference"}
+    assert len(rejected) == 1 and "action noise" in str(rejected[0])
