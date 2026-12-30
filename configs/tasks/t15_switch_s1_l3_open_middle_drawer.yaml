@@ -1,6 +1,6 @@
 schema_version: 1
 family_id: t15_switch_s1_l3_open_middle_drawer
-label: open the middle drawer of the wooden cabinet
+label: "[T05 · SCENE1 · L3] Open the middle drawer of the wooden cabinet"
 variants:
   level3:
     task_id: LEVEL3::EXTENSION_KITCHEN_SCENE1_LEVEL3__T8_open_the_middle_drawer_of_the_wooden_cabinet

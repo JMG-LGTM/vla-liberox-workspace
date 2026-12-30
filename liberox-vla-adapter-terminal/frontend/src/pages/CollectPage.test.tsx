@@ -69,6 +69,101 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("Task15 collection preset", () => {
+  const policy = "pi05-liberox-base";
+  const tasks = [bootstrap.task, ...["T03", "T05"].map((id) => ({
+    ...bootstrap.task, task_id: id, family_id: id, family_label: id, prompt: "open the middle drawer",
+    init_state_index_max: 9, level: id === "T03" ? "LEVEL1" : "LEVEL3",
+  }))];
+
+  async function openDraft(rejectPreset = false) {
+    const original = vi.mocked(api).getMockImplementation()!;
+    const saved = { id: "draft", preview_status: "READY", preview_revision: 1, task: bootstrap.task };
+    const started = vi.fn();
+    vi.mocked(api).mockImplementation(async (path, options) => {
+      if (path === "/api/bootstrap") return {
+        ...bootstrap, task_catalog: tasks,
+        policy_catalog: [{ policy_id: "base", label: "Base" }, {
+          policy_id: policy, label: "Pi LIBERO-X", inference: { open_loop_steps: 10, max_open_loop_steps: 10 },
+        }],
+        task15_collection: { policy_id: policy, open_loop_steps: 8, stop_after_success: true,
+          seed_range: [100, 109], init_state_range: [0, 9], max_steps: { T03: 550, T05: 900 } },
+      };
+      if (path === "/api/draft" && options?.body) {
+        const patch = JSON.parse(String(options.body));
+        if (rejectPreset && patch.policy_id === policy) throw new Error("checkpoint missing");
+        if (patch.task_id) saved.task = tasks.find((task) => task.task_id === patch.task_id)!;
+        return { ...Object.assign(saved, patch) };
+      }
+      if (path === "/api/draft/start") {
+        started({ ...saved });
+        return { ...source, id: "new" };
+      }
+      return original(path, options);
+    });
+    render(<CollectPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "创建仿真" }));
+    const toggle = await screen.findByLabelText("Task15 采集预设") as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    return { toggle, started };
+  }
+
+  it("applies one patch per task and starts with the operator's edited values", async () => {
+    const { toggle, started } = await openDraft();
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    const task = screen.getByLabelText("仿真任务") as HTMLSelectElement;
+    const input = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+    expect(Array.from(task.options, (item) => item.value)).toEqual(["T03", "T05"]);
+    expect(task.value).toBe("T03");
+    expect(input("策略模型").value).toBe(policy);
+    expect(input("总控制步数").value).toBe("550");
+    expect(input("每次预测执行步数").value).toBe("8");
+    expect(input("随机种子").value).toBe("100");
+    expect(input("初始状态索引").value).toBe("0");
+    expect(input("成功后 2 秒自动停止").checked).toBe(true);
+    fireEvent.change(input("随机种子"), { target: { value: "104" } });
+    fireEvent.blur(input("随机种子"));
+    fireEvent.change(task, { target: { value: "T05" } });
+    await waitFor(() => expect(input("总控制步数").value).toBe("900"));
+    const patch = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PATCH").at(-1)!;
+    expect(JSON.parse(String(patch[1]?.body))).toEqual({
+      task_id: "T05", policy_id: policy, open_loop_steps: 8, seed: 104, init_state_index: 0,
+      max_steps: 900, stop_after_success: true,
+    });
+    fireEvent.change(input("初始状态索引"), { target: { value: "4" } });
+    fireEvent.blur(input("初始状态索引"));
+    await screen.findByText("初始状态 4");
+    fireEvent.change(input("总控制步数"), { target: { value: "950" } });
+    fireEvent.click(screen.getByRole("button", { name: "开始仿真" }));
+    await waitFor(() => expect(started).toHaveBeenCalledWith(expect.objectContaining({
+      task_id: "T05", policy_id: policy, open_loop_steps: 8, seed: 104, init_state_index: 4,
+      max_steps: 950, stop_after_success: true,
+    })));
+  });
+
+  it("warns about evaluation seeds and restores the original settings when switched off", async () => {
+    const { toggle } = await openDraft();
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    fireEvent.change(screen.getByLabelText("随机种子"), { target: { value: "5" } });
+    expect(screen.getByRole("alert").textContent).toContain("100–109");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(false));
+    expect((screen.getByLabelText("策略模型") as HTMLSelectElement).value).toBe("base");
+    expect((screen.getByLabelText("总控制步数") as HTMLInputElement).value).toBe("300");
+    expect((screen.getByLabelText("随机种子") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("成功后 2 秒自动停止") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("keeps the original task and settings if the preset request fails", async () => {
+    const { toggle } = await openDraft(true);
+    await screen.findByText(/checkpoint missing/);
+    expect(toggle.checked).toBe(false);
+    expect((screen.getByLabelText("仿真任务") as HTMLSelectElement).value).toBe("pick");
+    expect((screen.getByLabelText("策略模型") as HTMLSelectElement).value).toBe("base");
+  });
+});
+
 describe("collection controller integration", () => {
   it("keeps the full draft form, filters and history in one scroll body below the header", async () => {
     const original = vi.mocked(api).getMockImplementation()!;

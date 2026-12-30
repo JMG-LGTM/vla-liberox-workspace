@@ -60,6 +60,15 @@ export type PolicyDetail = PolicyInfo & {
 
 export type PolicyCameraId = "agentview" | "robot0_eye_in_hand";
 
+export type Task15Collection = {
+  policy_id: string;
+  open_loop_steps: number;
+  stop_after_success: boolean;
+  seed_range: [number, number];
+  init_state_range: [number, number];
+  max_steps: Record<string, number>;
+};
+
 export type Bootstrap = {
   config: {
     max_steps: number; open_loop_steps: number; seed: number;
@@ -83,6 +92,7 @@ export type Bootstrap = {
   policy_catalog: PolicyInfo[];
   task: TaskInfo;
   task_catalog: TaskInfo[];
+  task15_collection?: Task15Collection;
   capabilities: { model_switching: boolean; task_switching: boolean };
   evaluation_capabilities?: Record<"rynnvalue" | "robometer", {
     available: boolean; reason: string | null;

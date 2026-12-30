@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 import shutil
 import threading
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import yaml
 
 from backend.app.core.config import load_ui_config
 from backend.app.domain.run import SimulationSession
@@ -73,6 +75,50 @@ def test_ui_paths_are_relative_to_yaml(tmp_path: Path):
     assert config.output_root == (tmp_path / "data/projects/test_project/runs").resolve()
     assert config.legacy_scan_roots == ((tmp_path / "runs").resolve(),)
     assert config.offline_rl_root == (tmp_path / "offline").resolve()
+    assert config.task15_collection is None
+
+
+def test_task15_preset_bootstrap_keeps_normal_defaults():
+    manager = object.__new__(SimulationManager)
+    manager.ui_config = load_ui_config()
+    manager.eval_config = SimpleNamespace(
+        max_steps=300, open_loop_steps=8, seed=0, disabled_policy_cameras=(),
+        control_hz=20, video_fps=20,
+    )
+    manager.spacemouse_config = manager.spacemouse_config_error = manager.controller = None
+    manager.provider = SimpleNamespace(metadata=dict)
+    manager.policy_catalog = SimpleNamespace(list_policies=list)
+    manager.catalog = FakeCatalog()
+    manager.catalog.list_tasks = list
+    boot = manager.bootstrap()
+    assert boot["config"]["max_steps"] == 300
+    assert boot["config"]["seed"] == 0
+    assert boot["config"]["stop_after_success"] is False
+    preset = boot["task15_collection"]
+    assert preset["policy_id"] == "pi05-liberox-base"
+    assert preset["open_loop_steps"] == 8
+    assert preset["stop_after_success"] is True
+    assert preset["seed_range"] == [100, 109]
+    assert preset["init_state_range"] == [0, 9]
+    limits = preset["max_steps"]
+    assert len(limits) == 15
+    assert limits["LEVEL1::EXTENSION_KITCHEN_SCENE36_open_the_middle_drawer_of_the_wooden_cabinet"] == 550
+    assert limits["LEVEL3::EXTENSION_KITCHEN_SCENE1_LEVEL3__T8_open_the_middle_drawer_of_the_wooden_cabinet"] == 900
+    manager.ui_config = replace(manager.ui_config, task15_collection=None)
+    assert "task15_collection" not in manager.bootstrap()
+
+
+@pytest.mark.parametrize("key,value", [
+    ("seed_range", [109, 100]), ("init_state_range", [-1, 9]),
+    ("max_steps", {"task": 0}), ("stop_after_success", "false"),
+])
+def test_task15_preset_rejects_invalid_settings(tmp_path, key, value):
+    path = tmp_path / "ui.yaml"
+    path.write_text(VALID + "task15_collection: preset.yaml\n")
+    preset = {**load_ui_config().task15_collection, key: value}
+    (tmp_path / "preset.yaml").write_text(yaml.safe_dump(preset))
+    with pytest.raises((TypeError, ValueError), match=key):
+        load_ui_config(path)
 
 
 def test_duplicate_and_unknown_keys_fail(tmp_path: Path):
