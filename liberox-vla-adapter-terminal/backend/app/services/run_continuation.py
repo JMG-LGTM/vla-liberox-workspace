@@ -9,6 +9,11 @@ from vla_rynn_iql.execution import validate_task_prompt
 from ..storage.files import atomic_write_json
 
 
+def is_agent_debug_run(run: dict) -> bool:
+    """Whether an agent drove this run without action noise, i.e. while debugging a policy."""
+    return run.get("control_mode") == "agent" and not ((run.get("agent") or {}).get("noise") or {}).get("enabled")
+
+
 def continuation_public(run: dict) -> dict:
     promoted = False
     path = Path(run["output_dir"]) / "continuation.json"
@@ -20,7 +25,8 @@ def continuation_public(run: dict) -> dict:
     complete = run.get("status") == "COMPLETED" and not run.get("error")
     valid = complete and int(run.get("action_count") or 0) > 0 and bool(run.get("trajectory"))
     role = "original" if promoted or run.get("kind") == "original" else "branch"
-    return {**run, "role": role, "can_promote": valid and role == "branch",
+    # A debugging takeover stays a leaf, so its frames cannot reach training through a later branch.
+    return {**run, "role": role, "can_promote": valid and role == "branch" and not is_agent_debug_run(run),
             "branchable": valid and role == "original"}
 
 

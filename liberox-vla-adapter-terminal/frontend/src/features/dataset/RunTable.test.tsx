@@ -51,6 +51,14 @@ describe("training run catalog", () => {
     expect(screen.queryByText("数据集专属")).toBeNull();
   });
 
+  it("labels agent takeovers, including ones that ended with an error", () => {
+    render(<RunTable runs={[
+      run({ id: "agent", kind: "branch", control_mode: "agent", source_type: "agent" }),
+      run({ id: "agent-error", kind: "branch", control_mode: "agent", source_type: "incomplete", status: "ERROR" }),
+    ]} />);
+    expect(screen.getAllByText("agent 接管")).toHaveLength(2);
+  });
+
   it("distinguishes manual and policy-requery suffixes and disables invalid rows", () => {
     const onToggle = vi.fn();
     render(<RunTable selectable onToggle={onToggle} runs={[

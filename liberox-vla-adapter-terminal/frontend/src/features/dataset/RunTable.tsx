@@ -4,6 +4,7 @@ import { runOutcome } from "../run-control/formatters";
 
 const typeLabel = (run: Session) => {
   if (run.source_type === "manual" || (run.kind === "branch" && run.control_mode === "manual")) return "人工接管";
+  if (run.source_type === "agent" || (run.kind === "branch" && run.control_mode === "agent")) return "agent 接管";
   if (run.source_type === "policy_requery" || run.kind === "branch") return "二次推理";
   if (run.source_type === "incomplete") return "错误/未完成";
   return "原始推理";

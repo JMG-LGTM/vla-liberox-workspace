@@ -16,6 +16,7 @@ from trajectory_utils import TrajectoryRecorder
 
 PolicyQuery = Callable[[dict[str, Any], int], tuple[dict[str, Any], Sequence[np.ndarray]]]
 ManualQuery = Callable[[int], np.ndarray | None]
+AgentQuery = Callable[[dict[str, Any], int], "np.ndarray | AgentFinish | None"]
 ActionTransform = Callable[[np.ndarray], np.ndarray]
 TransitionCallback = Callable[[dict[str, Any], int, bool], None]
 StopPredicate = Callable[[], bool]
@@ -42,6 +43,13 @@ def confirmed_success_step(dones: Sequence[Any], required: int | None = None) ->
         if streak >= required:
             return index
     return None
+
+
+@dataclass(frozen=True)
+class AgentFinish:
+    """An external agent policy ended its takeover; ``reason`` becomes stopped_reason."""
+
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -75,6 +83,8 @@ def run_control_loop(
     policy_query: PolicyQuery | None = None,
     policy_action_transform: ActionTransform | None = None,
     manual_query: ManualQuery | None = None,
+    agent_query: AgentQuery | None = None,
+    agent_action_transform: ActionTransform | None = None,
     stop_requested: StopPredicate | None = None,
     on_transition: TransitionCallback | None = None,
     stop_on_success: bool = False,
@@ -87,6 +97,10 @@ def run_control_loop(
     safe control boundaries and again after a synchronous policy call returns,
     so CUDA execution is never interrupted.
 
+    An agent is queried with the current observation at every step. Its nominal
+    action is recorded as ``raw_action``; ``agent_action_transform`` returns the
+    perturbed action that is executed and recorded as ``env_action``.
+
     ``stop_after_success`` permits two seconds of additional simulated control
     after the first native success in this invocation. Historical prefix success
     still contributes to the result, but does not start a resumed branch's timer.
@@ -97,10 +111,12 @@ def run_control_loop(
         raise ValueError("target_action_count precedes the recorded trajectory prefix")
     if type(open_loop_steps) is not int or open_loop_steps < 1:
         raise ValueError("open_loop_steps must be a positive integer")
-    if (policy_query is None) == (manual_query is None):
-        raise ValueError("Provide exactly one of policy_query or manual_query")
+    if sum(query is not None for query in (policy_query, manual_query, agent_query)) != 1:
+        raise ValueError("Provide exactly one of policy_query, manual_query or agent_query")
     if policy_query is not None and policy_action_transform is None:
         raise ValueError("Policy control requires policy_action_transform")
+    if agent_query is not None and agent_action_transform is None:
+        raise ValueError("Agent control requires agent_action_transform")
     success_delay_steps = 0
     if stop_after_success:
         control_hz = float(recorder.control_hz)
@@ -148,6 +164,19 @@ def run_control_loop(
                 policy_action_transform(raw_action),
                 "environment action",
             )
+        elif agent_query is not None:
+            decision = agent_query(observation, recorder.action_count)
+            if stop_requested is not None and stop_requested():
+                stopped_reason = "user_stop"
+                break
+            if isinstance(decision, AgentFinish):
+                stopped_reason = decision.reason
+                break
+            if decision is None:
+                raise RuntimeError("Agent returned no action")
+            raw_action = _validated_action(decision, "agent action")
+            assert agent_action_transform is not None
+            env_action = _validated_action(agent_action_transform(raw_action), "environment action")
         else:
             assert manual_query is not None
             # Human input is sampled at the control boundary. Sampling before
@@ -165,7 +194,7 @@ def run_control_loop(
             env_action = raw_action.copy()
             control_step_times.append(time.monotonic())
 
-        if policy_query is not None:
+        if manual_query is None:
             control_step_times.append(rate_limiter.wait_before_step())
         observation, reward, done, _ = env.step(env_action.tolist())
         success = success or bool(done)

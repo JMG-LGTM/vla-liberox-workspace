@@ -141,7 +141,7 @@ export type Session = {
   preparation_phase: string | null; preparation_message: string | null;
   countdown_remaining: number | null; preview_ready: boolean;
   preparation_timing: Record<string, number | null>; artifacts: Record<string, string>;
-  source_type?: "inference" | "manual" | "policy_requery" | "incomplete";
+  source_type?: "inference" | "manual" | "policy_requery" | "agent" | "incomplete";
   outcome?: "success" | "failure";
   training_eligible?: boolean; ineligible_reason?: string | null;
   training_start_step?: number; training_action_count?: number; training_chunk_count?: number;
@@ -282,11 +282,11 @@ export type DatasetSelection = {
   policy_family?: string; policy_id?: string;
   mode: "random" | "sequential" | "rule" | "manual";
   size?: number | null; seed: number; order: "oldest" | "newest";
-  source_types: Array<"inference" | "manual" | "policy_requery">;
+  source_types: Array<"inference" | "manual" | "policy_requery" | "agent">;
   outcomes: Array<"success" | "failure">;
   run_ids: string[];
   quotas: Array<{
-    source_type: "inference" | "manual" | "policy_requery";
+    source_type: "inference" | "manual" | "policy_requery" | "agent";
     outcome: "success" | "failure"; count: number;
     order: "random" | "oldest" | "newest";
   }>;

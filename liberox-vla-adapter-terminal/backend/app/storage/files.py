@@ -149,6 +149,7 @@ def scan_trajectories(roots: Iterable[Path]) -> list[dict[str, Any]]:
                 "source_trajectory": source,
                 "resume_step": metadata.get("source_resume_step"),
                 "control_mode": metadata.get("control_mode", "policy"),
+                **({"agent": metadata["agent"]} if metadata.get("agent") else {}),
                 "policy_id": metadata.get("policy_id") or "",
                 "policy_label": metadata.get("policy_label"),
                 "policy_family": recorded_policy_family(run_directory, metadata),

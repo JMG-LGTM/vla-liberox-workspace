@@ -19,9 +19,12 @@ from ..core.exceptions import ConflictError
 from ..domain.policy_scope import matches_policy, policy_options
 from ..storage.files import atomic_write_json
 from ..storage.repositories import RunLabelRepository, TrainingDatasetRepository
+from .run_continuation import is_agent_debug_run
 
 
-SOURCE_TYPES = frozenset({"inference", "manual", "policy_requery"})
+# Agent takeovers enter a dataset only when they are asked for by name.
+DEFAULT_SOURCE_TYPES = frozenset({"inference", "manual", "policy_requery"})
+SOURCE_TYPES = DEFAULT_SOURCE_TYPES | {"agent"}
 
 
 def _policy_camera_ablation(manifest: Path, trajectory: Path) -> list[str]:
@@ -106,7 +109,7 @@ class TrainingDatasetService:
         if int(run.get("action_count") or 0) <= 0:
             return "incomplete", "failure", False, "轨迹没有动作"
         if run.get("kind") == "branch":
-            source = "manual" if run.get("control_mode") == "manual" else "policy_requery"
+            source = {"manual": "manual", "agent": "agent"}.get(run.get("control_mode"), "policy_requery")
         else:
             source = "inference"
         trajectory = storage_path(str(run.get("trajectory") or ""))
@@ -117,6 +120,8 @@ class TrainingDatasetService:
         if confirmed is None:
             confirmed = _trajectory_confirms_success(trajectory)
         outcome = "success" if confirmed else "failure"
+        if is_agent_debug_run(run):
+            return source, outcome, False, "agent 接管未加噪声，仅供调试"
         observations = trajectory.with_name("trajectory_observations.npz")
         output = storage_path(str(run.get("output_dir") or trajectory.parent.parent.parent))
         manifest = output / "run.json"
@@ -272,7 +277,7 @@ class TrainingDatasetService:
         mode = selection.get("mode")
         if mode not in {"random", "sequential", "rule", "manual"}:
             raise ValueError("selection.mode must be random, sequential, rule, or manual")
-        source_types = selection.get("source_types") or sorted(SOURCE_TYPES)
+        source_types = selection.get("source_types") or sorted(DEFAULT_SOURCE_TYPES)
         outcomes = selection.get("outcomes") or sorted(OUTCOMES)
         if not source_types or any(value not in SOURCE_TYPES for value in source_types):
             raise ValueError("selection.source_types contains an unsupported value")
@@ -329,7 +334,7 @@ class TrainingDatasetService:
                 **{key: selection[key] for key in ("policy_family", "policy_id") if selection.get(key)})
             if not run["is_test"]
         ]
-        source_types = set(selection.get("source_types") or SOURCE_TYPES)
+        source_types = set(selection.get("source_types") or DEFAULT_SOURCE_TYPES)
         outcomes = set(selection.get("outcomes") or OUTCOMES)
         candidates = [
             run for run in all_runs
@@ -498,7 +503,8 @@ class TrainingDatasetService:
         self._ensure_train_split(members)
         selection = {
             "mode": "manual", "run_ids": run_ids,
-            "source_types": sorted(SOURCE_TYPES), "outcomes": sorted(OUTCOMES),
+            "source_types": sorted(DEFAULT_SOURCE_TYPES | {member["source_type"] for member in members}),
+            "outcomes": sorted(OUTCOMES),
             "seed": split_seed, "order": "newest", "quotas": [],
         }
         immutable = {

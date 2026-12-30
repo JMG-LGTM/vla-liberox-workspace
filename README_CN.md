@@ -217,6 +217,8 @@ python liberox-vla-adapter-terminal/scripts/run_ui.py
 
 完成的分支可点击「设为主线」后继续操作。续跑可调整总步数，也可以从最后一帧继续；总步数包含已经保存的前缀。策略统一使用所选任务的完整提示词。
 
+平台外的 Python 策略也可以通过接口从任意一步接管，见 [agent 接管](docs/AGENT_TAKEOVER.md)。
+
 通过 `configs/tasks/registry.yaml` 注册任务场景，配置方法见 [任务配置](docs/Task.md)。
 
 当前提供放碗、开抽屉、叠碗及两个长程组合任务，均支持 LEVEL1–4。提示词随官方变体切换，例如入抽屉任务的 LEVEL4 目标是 cream cheese，而不是黄碗。

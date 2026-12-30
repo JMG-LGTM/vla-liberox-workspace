@@ -23,17 +23,19 @@ import { PolicyFilter } from "../features/run-config/PolicyFilter";
 import { ALL_POLICY_SCOPE, policyOptions, policyScopeParameters } from "../features/run-config/policyScope";
 import { ALL_TASK_SCOPE, filterByTaskScope, scopeForTask, taskIdsForScope, type TaskScope } from "../features/run-config/taskHierarchy";
 
-const sources = ["inference", "manual", "policy_requery"] as const;
+const sources = ["inference", "manual", "policy_requery", "agent"] as const;
+// Agent takeovers enter a dataset only when they are ticked.
+const defaultSources = sources.filter((source) => source !== "agent");
 const outcomes = ["success", "failure"] as const;
 const sourceLabel: Record<(typeof sources)[number], string> = {
-  inference: "原始推理", manual: "人工接管", policy_requery: "二次推理",
+  inference: "原始推理", manual: "人工接管", policy_requery: "二次推理", agent: "agent 接管",
 };
 const outcomeLabel = { success: "成功", failure: "失败" } as const;
 
 function initialSelection(): DatasetSelection {
   return {
     mode: "random", size: 1, seed: 7, order: "newest",
-    source_types: [...sources], outcomes: [...outcomes], run_ids: [],
+    source_types: defaultSources, outcomes: [...outcomes], run_ids: [],
     quotas: sources.flatMap((source_type) => outcomes.map((outcome) => ({
       source_type, outcome, count: 0, order: "random" as const,
     }))),

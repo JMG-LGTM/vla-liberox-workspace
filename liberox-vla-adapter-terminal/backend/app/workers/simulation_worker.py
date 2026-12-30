@@ -28,6 +28,9 @@ from trajectory_utils import (
     load_trajectory,
 )
 
+from ..agent.noise import derive_noise_seed
+from ..agent.session import AgentSession, AgentSettings
+from ..agent.takeover import new_takeover, open_takeover, private_socket_path
 from ..core.config import UIConfig
 from ..devices.spacemouse import SpaceMouseInput, SpaceMouseSnapshot, load_spacemouse_config
 from ..devices.spacemouse_motion import SpaceMouseActionMapper, validate_control_frame
@@ -620,6 +623,7 @@ class SimulationManager:
         manual_rotation_gain: float | None = None,
         controller_id: str | None = None,
         control_frame: str | None = None,
+        agent: AgentSettings | None = None,
     ) -> SimulationSession:
         eval_config = getattr(self, "eval_config", None)
         default_seed = int(getattr(eval_config, "seed", 0))
@@ -647,7 +651,7 @@ class SimulationManager:
         task_catalog = self.catalog if parent is None else self._task_catalog_for(parent)
         task_catalog.initial_state(task_id, init_state_index)
         task = task_catalog.metadata(task_id)
-        if parent is not None and control_mode == "manual":
+        if parent is not None and control_mode in {"manual", "agent"}:
             policy = SimpleNamespace(
                 policy_id=policy_id, label=parent.get("policy_label"), family=parent.get("policy_family"),
                 base_checkpoint=parent.get("policy_base_checkpoint"), manifest=parent.get("policy_overlay"),
@@ -730,6 +734,11 @@ class SimulationManager:
             state_count=0 if resume_step is None else resume_step + 1,
             action_count=0 if resume_step is None else resume_step,
         )
+        if agent is not None:
+            noise_seed = agent.noise_seed
+            if noise_seed is None:
+                noise_seed = derive_noise_seed(task_id, seed, init_state_index, resume_step, agent.attempt)
+            record.agent = new_takeover(agent, noise_seed)
         self._persist_effective_config(record, policy)
         return record
 
@@ -1126,7 +1135,11 @@ class SimulationManager:
         controller_id: str | None = None,
         control_frame: str | None = None,
         max_steps: int | None = None,
+        agent: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if agent is not None and control_mode != "agent":
+            raise ValueError("agent settings are only valid for agent branches")
+        agent_settings = AgentSettings(**(agent or {})) if control_mode == "agent" else None
         if control_frame is not None:
             validate_control_frame(control_frame)
             if control_mode != "manual" or controller_id == "factr":
@@ -1145,6 +1158,9 @@ class SimulationManager:
             if fallback_seed is None:
                 fallback_seed = self.eval_config.seed
             parent["seed"] = int(source_metadata.get("seed", fallback_seed))
+            # Runs reloaded from disk carry neither field in their public record.
+            parent["init_state_index"] = int(source_metadata.get(
+                "init_state_index", parent.get("init_state_index") or 0))
             parent["disabled_policy_cameras"] = list(
                 source_metadata.get(
                     "disabled_policy_cameras",
@@ -1154,13 +1170,13 @@ class SimulationManager:
             parent["stop_after_success"] = bool(source_metadata.get(
                 "stop_after_success", parent.get("stop_after_success", False)
             ))
-        if control_mode not in {"policy", "manual"}:
-            raise ValueError("control_mode must be 'policy' or 'manual'")
-        if control_mode == "policy":
+        if control_mode not in {"policy", "manual", "agent"}:
+            raise ValueError("control_mode must be 'policy', 'manual' or 'agent'")
+        if control_mode != "manual":
             if controller_id is not None:
-                raise ValueError("controller_id must be omitted for policy branches")
+                raise ValueError(f"controller_id must be omitted for {control_mode} branches")
             if translation_gain is not None or rotation_gain is not None:
-                raise ValueError("manual gains must be omitted for policy branches")
+                raise ValueError(f"manual gains must be omitted for {control_mode} branches")
         else:
             controller_id = controller_id or "spacemouse"
             if controller_id == "spacemouse":
@@ -1213,6 +1229,7 @@ class SimulationManager:
             manual_rotation_gain=rotation_gain,
             controller_id=controller_id,
             control_frame=control_frame,
+            **({} if agent_settings is None else {"agent": agent_settings}),
         )
         try:
             if getattr(self, "work_queue", None) is not None:
@@ -1398,6 +1415,7 @@ class SimulationManager:
                     "rotation_gain": record.manual_rotation_gain,
                     "control_frame": record.manual_control_frame,
                 },
+                **({} if record.agent is None else {"agent": record.agent}),
             },
         )
 
@@ -1458,6 +1476,7 @@ class SimulationManager:
                 "success_confirmed_step": record.success_confirmed_step,
                 "success_confirm_steps": record.success_confirm_steps,
                 "error": record.error,
+                **({} if record.agent is None else {"agent": record.agent}),
             }
         atomic_write_json(record.output_dir / "run.json", manifest)
         repository = getattr(self, "repository", None)
@@ -1606,6 +1625,7 @@ class SimulationManager:
                 "model_load_seconds": timing.get("model_load_seconds"),
                 "model_cache_hit": float(bool(timing.get("model_cache_hit", False))),
             },
+            **({"agent": manifest["agent"]} if manifest.get("agent") else {}),
         }
 
     def _set_status(self, record: SimulationSession, status: str) -> None:
@@ -1768,6 +1788,7 @@ class SimulationManager:
         follower = None
         spacemouse_mapper = None
         env = None
+        agent_session: AgentSession | None = None
         source_trajectory: dict[str, np.ndarray] | None = None
         restore_error: float | None = None
         timing: dict[str, float | None] = {}
@@ -1941,6 +1962,17 @@ class SimulationManager:
                     record.controller_status = "armed"
                     record.controller_connected = True
                     record.controller_stale = False
+            elif record.control_mode == "agent":
+                agent_session = open_takeover(
+                    env=env, recorder=recorder, takeover=record.agent, run_id=record.id,
+                    socket_path=private_socket_path(str(self.ui_config.port), record.id),
+                    task=record.task_prompt or task.prompt, max_steps=record.max_steps,
+                    should_stop=record.stop_event.is_set)
+                record.agent_socket = str(agent_session.socket_path)
+                phase("waiting_agent", "等待 agent 策略连接")
+                self._set_status(record, "READY")
+                agent_session.connect()
+                record.agent_socket = None
             with self.lock:
                 record.preparation_phase = "complete"
                 record.preparation_message = None
@@ -1949,7 +1981,7 @@ class SimulationManager:
 
             limiter = direct.RealTimeControlLimiter(
                 float(getattr(env.env, "control_freq", session_config.control_hz)),
-                True,
+                self._is_realtime(record),
             )
 
             def query_policy(current_observation: dict[str, Any], _step: int):
@@ -2001,6 +2033,14 @@ class SimulationManager:
                     action_source="human",
                     manual_query=lambda step: self._spacemouse_action(record, step, spacemouse_mapper),
                 )
+            elif agent_session is not None:
+                result = run_control_loop(
+                    **common,
+                    action_source="agent",
+                    agent_query=agent_session.query,
+                    agent_action_transform=agent_session.execute,
+                )
+                agent_session.end(result.stopped_reason)
             else:
                 result = run_control_loop(
                     **common,
@@ -2036,6 +2076,10 @@ class SimulationManager:
             import sys
             if record.error or sys.exc_info()[0] is not None:
                 self._disable_factr_on_error(record.error or "Simulation interrupted")
+            if agent_session is not None:
+                record.agent_socket = None
+                record.agent = {**record.agent, **agent_session.report()}
+                agent_session.close()
             if controller is not None:
                 try:
                     if record.manual_source == "factr":
@@ -2130,9 +2174,8 @@ class SimulationManager:
                             record.resume_step,
                             recorder.control_hz,
                             staging / "trajectory_action_comparison",
-                            branch_label="re-inference"
-                            if record.control_mode == "policy"
-                            else "human takeover",
+                            branch_label={"policy": "re-inference", "agent": "agent takeover"}.get(
+                                record.control_mode, "human takeover"),
                         ))
                     published: dict[str, str] = {}
                     for key, value in paths.items():
@@ -2252,7 +2295,7 @@ class SimulationManager:
             "open_loop_steps": record.open_loop_steps,
             "control_hz": self.eval_config.control_hz,
             "stop_after_success": record.stop_after_success,
-            "realtime_control": True,
+            "realtime_control": self._is_realtime(record),
             "policy_queries": record.policy_queries,
             "success": record.success,
             "success_confirmed": record.success_confirmed_step is not None,
@@ -2261,8 +2304,14 @@ class SimulationManager:
             "stopped_reason": record.stopped_reason,
             "error": record.error,
             "restore_max_abs_error": restore_error,
+            **({} if record.agent is None else {"agent": record.agent}),
             **timing,
         }
+
+    @staticmethod
+    def _is_realtime(record: SimulationSession) -> bool:
+        """Agent takeovers run as fast as they can unless asked to pace themselves."""
+        return record.agent is None or bool(record.agent["settings"]["realtime"])
 
     def _summary(
         self,
@@ -2332,6 +2381,8 @@ class SimulationManager:
             }
         if controller is not None:
             summary["controller"] = controller
+        if record.agent is not None:
+            summary["agent"] = record.agent
         return summary
 
     @staticmethod
